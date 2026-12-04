@@ -1,0 +1,820 @@
+{
+	"name": "effect",
+	"filename": "effect.dsp",
+	"version": "0.9.7",
+	"compile_options": "-lang wasm -single",
+	"library_list": ["/usr/local/share/faust/stdfaust.lib","dsp/fablefx.lib","/usr/local/share/faust/routes.lib","/usr/local/share/faust/maths.lib","/usr/local/share/faust/platform.lib","/usr/local/share/faust/basics.lib","/usr/local/share/faust/signals.lib"],
+	"include_pathnames": ["/usr/local/share/faust","/usr/share/faust","dsp"],
+	"size": 5885824,
+	"inputs": 3,
+	"outputs": 2,
+	"sr_index": 0,
+	"meta": [ 
+		{ "basics.lib/name": "Faust Basic Element Library" },
+		{ "basics.lib/parallelOp:author": "Bart Brouns" },
+		{ "basics.lib/parallelOp:copyright": "Copyright (c) 2020 Bart Brouns <bart@magnetophon.nl>" },
+		{ "basics.lib/parallelOp:licence": "GPL-3.0-only" },
+		{ "basics.lib/version": "1.23.10" },
+		{ "compile_options": "-lang wasm -single" },
+		{ "filename": "effect.dsp" },
+		{ "fxfir.lib/name": "FableSynth FX FIR" },
+		{ "maths.lib/author": "GRAME" },
+		{ "maths.lib/copyright": "GRAME" },
+		{ "maths.lib/license": "LicenseRef-LGPL-2.1-or-later-with-Faust-exception" },
+		{ "maths.lib/name": "Faust Math Library" },
+		{ "maths.lib/version": "2.9.6" },
+		{ "name": "effect" },
+		{ "params.lib/name": "FableSynth parameters" },
+		{ "platform.lib/name": "Generic Platform Library" },
+		{ "platform.lib/version": "1.3.2" },
+		{ "routes.lib/name": "Faust Signal Routing Library" },
+		{ "routes.lib/version": "1.4.1" },
+		{ "signals.lib/name": "Faust Routing Library" },
+		{ "signals.lib/version": "1.8.3" }
+	],
+	"ui": [ 
+		{
+			"type": "vgroup",
+			"label": "effect",
+			"items": [ 
+				{
+					"type": "hslider",
+					"label": "fx.chorus.depth",
+					"varname": "fHslider37",
+					"shortname": "fx_chorus_depth",
+					"address": "/effect/fx.chorus.depth",
+					"index": 148,
+					"init": 0.5,
+					"min": 0,
+					"max": 1,
+					"step": 0.0001
+				},
+				{
+					"type": "hslider",
+					"label": "fx.chorus.mix",
+					"varname": "fHslider36",
+					"shortname": "fx_chorus_mix",
+					"address": "/effect/fx.chorus.mix",
+					"index": 132,
+					"init": 0.5,
+					"min": 0,
+					"max": 1,
+					"step": 0.0001
+				},
+				{
+					"type": "hslider",
+					"label": "fx.chorus.on",
+					"varname": "fHslider39",
+					"shortname": "fx_chorus_on",
+					"address": "/effect/fx.chorus.on",
+					"index": 12,
+					"init": 0,
+					"min": 0,
+					"max": 1,
+					"step": 1
+				},
+				{
+					"type": "hslider",
+					"label": "fx.chorus.rate",
+					"varname": "fHslider38",
+					"shortname": "fx_chorus_rate",
+					"address": "/effect/fx.chorus.rate",
+					"index": 144,
+					"meta": [
+						{ "scale": "log" }
+					],
+					"init": 0.600000024,
+					"min": 0.0500000007,
+					"max": 8,
+					"step": 0.00005
+				},
+				{
+					"type": "hslider",
+					"label": "fx.comp.att",
+					"varname": "fHslider28",
+					"shortname": "fx_comp_att",
+					"address": "/effect/fx.comp.att",
+					"index": 752,
+					"meta": [
+						{ "scale": "log" }
+					],
+					"init": 0.00300000003,
+					"min": 0.0000999999975,
+					"max": 0.100000001,
+					"step": 0.0000001
+				},
+				{
+					"type": "hslider",
+					"label": "fx.comp.on",
+					"varname": "fHslider26",
+					"shortname": "fx_comp_on",
+					"address": "/effect/fx.comp.on",
+					"index": 40,
+					"init": 1,
+					"min": 0,
+					"max": 1,
+					"step": 1
+				},
+				{
+					"type": "hslider",
+					"label": "fx.comp.ratio",
+					"varname": "fHslider30",
+					"shortname": "fx_comp_ratio",
+					"address": "/effect/fx.comp.ratio",
+					"index": 48,
+					"meta": [
+						{ "scale": "log" }
+					],
+					"init": 4,
+					"min": 1,
+					"max": 20,
+					"step": 0.001
+				},
+				{
+					"type": "hslider",
+					"label": "fx.comp.rel",
+					"varname": "fHslider27",
+					"shortname": "fx_comp_rel",
+					"address": "/effect/fx.comp.rel",
+					"index": 748,
+					"meta": [
+						{ "scale": "log" }
+					],
+					"init": 0.25,
+					"min": 0.00999999978,
+					"max": 2,
+					"step": 0.00001
+				},
+				{
+					"type": "hslider",
+					"label": "fx.comp.thr",
+					"varname": "fHslider29",
+					"shortname": "fx_comp_thr",
+					"address": "/effect/fx.comp.thr",
+					"index": 44,
+					"init": -18,
+					"min": -40,
+					"max": 0,
+					"step": 0.004
+				},
+				{
+					"type": "hslider",
+					"label": "fx.delay.div",
+					"varname": "fHslider45",
+					"shortname": "fx_delay_div",
+					"address": "/effect/fx.delay.div",
+					"index": 172,
+					"meta": [
+						{ "style": "menu{'1/4':0;'1/4.':1;'1/8':2;'1/8.':3;'1/8T':4;'1/16':5}" }
+					],
+					"init": 3,
+					"min": 0,
+					"max": 5,
+					"step": 1
+				},
+				{
+					"type": "hslider",
+					"label": "fx.delay.fb",
+					"varname": "fHslider41",
+					"shortname": "fx_delay_fb",
+					"address": "/effect/fx.delay.fb",
+					"index": 64,
+					"init": 0.349999994,
+					"min": 0,
+					"max": 0.920000017,
+					"step": 0.000092
+				},
+				{
+					"type": "hslider",
+					"label": "fx.delay.flutter",
+					"varname": "fHslider47",
+					"shortname": "fx_delay_flutter",
+					"address": "/effect/fx.delay.flutter",
+					"index": 84,
+					"init": 0.119999997,
+					"min": 0,
+					"max": 1,
+					"step": 0.0001
+				},
+				{
+					"type": "hslider",
+					"label": "fx.delay.mix",
+					"varname": "fHslider50",
+					"shortname": "fx_delay_mix",
+					"address": "/effect/fx.delay.mix",
+					"index": 180,
+					"init": 0.300000012,
+					"min": 0,
+					"max": 1,
+					"step": 0.0001
+				},
+				{
+					"type": "hslider",
+					"label": "fx.delay.mode",
+					"varname": "fHslider40",
+					"shortname": "fx_delay_mode",
+					"address": "/effect/fx.delay.mode",
+					"index": 60,
+					"meta": [
+						{ "style": "menu{'PING PONG':0;'STEREO':1}" }
+					],
+					"init": 0,
+					"min": 0,
+					"max": 1,
+					"step": 1
+				},
+				{
+					"type": "hslider",
+					"label": "fx.delay.on",
+					"varname": "fHslider52",
+					"shortname": "fx_delay_on",
+					"address": "/effect/fx.delay.on",
+					"index": 8,
+					"init": 0,
+					"min": 0,
+					"max": 1,
+					"step": 1
+				},
+				{
+					"type": "hslider",
+					"label": "fx.delay.sat",
+					"varname": "fHslider48",
+					"shortname": "fx_delay_sat",
+					"address": "/effect/fx.delay.sat",
+					"index": 100,
+					"init": 0.200000003,
+					"min": 0,
+					"max": 1,
+					"step": 0.0001
+				},
+				{
+					"type": "hslider",
+					"label": "fx.delay.sync",
+					"varname": "fHslider42",
+					"shortname": "fx_delay_sync",
+					"address": "/effect/fx.delay.sync",
+					"index": 164,
+					"init": 0,
+					"min": 0,
+					"max": 1,
+					"step": 1
+				},
+				{
+					"type": "hslider",
+					"label": "fx.delay.time",
+					"varname": "fHslider43",
+					"shortname": "fx_delay_time",
+					"address": "/effect/fx.delay.time",
+					"index": 168,
+					"meta": [
+						{ "scale": "log" }
+					],
+					"init": 0.360000014,
+					"min": 0.0199999996,
+					"max": 1.5,
+					"step": 0.00002
+				},
+				{
+					"type": "hslider",
+					"label": "fx.delay.tone",
+					"varname": "fHslider49",
+					"shortname": "fx_delay_tone",
+					"address": "/effect/fx.delay.tone",
+					"index": 152,
+					"meta": [
+						{ "scale": "log" }
+					],
+					"init": 4500,
+					"min": 400,
+					"max": 12000,
+					"step": 0.4
+				},
+				{
+					"type": "hslider",
+					"label": "fx.delay.width",
+					"varname": "fHslider51",
+					"shortname": "fx_delay_width",
+					"address": "/effect/fx.delay.width",
+					"index": 104,
+					"init": 1,
+					"min": 0,
+					"max": 1,
+					"step": 0.0001
+				},
+				{
+					"type": "hslider",
+					"label": "fx.delay.wow",
+					"varname": "fHslider46",
+					"shortname": "fx_delay_wow",
+					"address": "/effect/fx.delay.wow",
+					"index": 68,
+					"init": 0.180000007,
+					"min": 0,
+					"max": 1,
+					"step": 0.0001
+				},
+				{
+					"type": "hslider",
+					"label": "fx.drive.amt",
+					"varname": "fHslider33",
+					"shortname": "fx_drive_amt",
+					"address": "/effect/fx.drive.amt",
+					"index": 128,
+					"init": 0.300000012,
+					"min": 0,
+					"max": 1,
+					"step": 0.0001
+				},
+				{
+					"type": "hslider",
+					"label": "fx.drive.mix",
+					"varname": "fHslider32",
+					"shortname": "fx_drive_mix",
+					"address": "/effect/fx.drive.mix",
+					"index": 24,
+					"init": 1,
+					"min": 0,
+					"max": 1,
+					"step": 0.0001
+				},
+				{
+					"type": "hslider",
+					"label": "fx.drive.on",
+					"varname": "fHslider31",
+					"shortname": "fx_drive_on",
+					"address": "/effect/fx.drive.on",
+					"index": 20,
+					"init": 0,
+					"min": 0,
+					"max": 1,
+					"step": 1
+				},
+				{
+					"type": "hslider",
+					"label": "fx.drive.tone",
+					"varname": "fHslider35",
+					"shortname": "fx_drive_tone",
+					"address": "/effect/fx.drive.tone",
+					"index": 56,
+					"init": 0,
+					"min": -1,
+					"max": 1,
+					"step": 0.0002
+				},
+				{
+					"type": "hslider",
+					"label": "fx.drive.type",
+					"varname": "fHslider34",
+					"shortname": "fx_drive_type",
+					"address": "/effect/fx.drive.type",
+					"index": 52,
+					"meta": [
+						{ "style": "menu{'SOFT':0;'TAPE':1;'HARD':2}" }
+					],
+					"init": 0,
+					"min": 0,
+					"max": 2,
+					"step": 1
+				},
+				{
+					"type": "hslider",
+					"label": "fx.eq.hfreq",
+					"varname": "fHslider18",
+					"shortname": "fx_eq_hfreq",
+					"address": "/effect/fx.eq.hfreq",
+					"index": 276,
+					"meta": [
+						{ "scale": "log" }
+					],
+					"init": 6000,
+					"min": 20,
+					"max": 20000,
+					"step": 0.02
+				},
+				{
+					"type": "hslider",
+					"label": "fx.eq.high",
+					"varname": "fHslider17",
+					"shortname": "fx_eq_high",
+					"address": "/effect/fx.eq.high",
+					"index": 272,
+					"init": 0,
+					"min": -15,
+					"max": 15,
+					"step": 0.003
+				},
+				{
+					"type": "hslider",
+					"label": "fx.eq.hon",
+					"varname": "fHslider16",
+					"shortname": "fx_eq_hon",
+					"address": "/effect/fx.eq.hon",
+					"index": 268,
+					"init": 1,
+					"min": 0,
+					"max": 1,
+					"step": 1
+				},
+				{
+					"type": "hslider",
+					"label": "fx.eq.hq",
+					"varname": "fHslider19",
+					"shortname": "fx_eq_hq",
+					"address": "/effect/fx.eq.hq",
+					"index": 280,
+					"meta": [
+						{ "scale": "log" }
+					],
+					"init": 0.707106769,
+					"min": 0.200000003,
+					"max": 12,
+					"step": 0.0002
+				},
+				{
+					"type": "hslider",
+					"label": "fx.eq.htype",
+					"varname": "fHslider20",
+					"shortname": "fx_eq_htype",
+					"address": "/effect/fx.eq.htype",
+					"index": 264,
+					"meta": [
+						{ "style": "menu{'LOW SHELF':0;'BELL':1;'HIGH SHELF':2}" }
+					],
+					"init": 2,
+					"min": 0,
+					"max": 2,
+					"step": 1
+				},
+				{
+					"type": "hslider",
+					"label": "fx.eq.lfreq",
+					"varname": "fHslider3",
+					"shortname": "fx_eq_lfreq",
+					"address": "/effect/fx.eq.lfreq",
+					"index": 216,
+					"meta": [
+						{ "scale": "log" }
+					],
+					"init": 120,
+					"min": 20,
+					"max": 20000,
+					"step": 0.02
+				},
+				{
+					"type": "hslider",
+					"label": "fx.eq.lon",
+					"varname": "fHslider1",
+					"shortname": "fx_eq_lon",
+					"address": "/effect/fx.eq.lon",
+					"index": 204,
+					"init": 1,
+					"min": 0,
+					"max": 1,
+					"step": 1
+				},
+				{
+					"type": "hslider",
+					"label": "fx.eq.low",
+					"varname": "fHslider2",
+					"shortname": "fx_eq_low",
+					"address": "/effect/fx.eq.low",
+					"index": 208,
+					"init": 0,
+					"min": -15,
+					"max": 15,
+					"step": 0.003
+				},
+				{
+					"type": "hslider",
+					"label": "fx.eq.lq",
+					"varname": "fHslider4",
+					"shortname": "fx_eq_lq",
+					"address": "/effect/fx.eq.lq",
+					"index": 220,
+					"meta": [
+						{ "scale": "log" }
+					],
+					"init": 0.707106769,
+					"min": 0.200000003,
+					"max": 12,
+					"step": 0.0002
+				},
+				{
+					"type": "hslider",
+					"label": "fx.eq.ltype",
+					"varname": "fHslider5",
+					"shortname": "fx_eq_ltype",
+					"address": "/effect/fx.eq.ltype",
+					"index": 196,
+					"meta": [
+						{ "style": "menu{'LOW SHELF':0;'BELL':1;'HIGH SHELF':2}" }
+					],
+					"init": 0,
+					"min": 0,
+					"max": 2,
+					"step": 1
+				},
+				{
+					"type": "hslider",
+					"label": "fx.eq.m2freq",
+					"varname": "fHslider13",
+					"shortname": "fx_eq_m2freq",
+					"address": "/effect/fx.eq.m2freq",
+					"index": 256,
+					"meta": [
+						{ "scale": "log" }
+					],
+					"init": 2500,
+					"min": 20,
+					"max": 20000,
+					"step": 0.02
+				},
+				{
+					"type": "hslider",
+					"label": "fx.eq.m2on",
+					"varname": "fHslider11",
+					"shortname": "fx_eq_m2on",
+					"address": "/effect/fx.eq.m2on",
+					"index": 248,
+					"init": 1,
+					"min": 0,
+					"max": 1,
+					"step": 1
+				},
+				{
+					"type": "hslider",
+					"label": "fx.eq.m2q",
+					"varname": "fHslider14",
+					"shortname": "fx_eq_m2q",
+					"address": "/effect/fx.eq.m2q",
+					"index": 260,
+					"meta": [
+						{ "scale": "log" }
+					],
+					"init": 0.899999976,
+					"min": 0.200000003,
+					"max": 12,
+					"step": 0.0002
+				},
+				{
+					"type": "hslider",
+					"label": "fx.eq.m2type",
+					"varname": "fHslider15",
+					"shortname": "fx_eq_m2type",
+					"address": "/effect/fx.eq.m2type",
+					"index": 244,
+					"meta": [
+						{ "style": "menu{'LOW SHELF':0;'BELL':1;'HIGH SHELF':2}" }
+					],
+					"init": 1,
+					"min": 0,
+					"max": 2,
+					"step": 1
+				},
+				{
+					"type": "hslider",
+					"label": "fx.eq.mfreq",
+					"varname": "fHslider8",
+					"shortname": "fx_eq_mfreq",
+					"address": "/effect/fx.eq.mfreq",
+					"index": 236,
+					"meta": [
+						{ "scale": "log" }
+					],
+					"init": 900,
+					"min": 20,
+					"max": 20000,
+					"step": 0.02
+				},
+				{
+					"type": "hslider",
+					"label": "fx.eq.mid",
+					"varname": "fHslider7",
+					"shortname": "fx_eq_mid",
+					"address": "/effect/fx.eq.mid",
+					"index": 232,
+					"init": 0,
+					"min": -15,
+					"max": 15,
+					"step": 0.003
+				},
+				{
+					"type": "hslider",
+					"label": "fx.eq.mid2",
+					"varname": "fHslider12",
+					"shortname": "fx_eq_mid2",
+					"address": "/effect/fx.eq.mid2",
+					"index": 252,
+					"init": 0,
+					"min": -15,
+					"max": 15,
+					"step": 0.003
+				},
+				{
+					"type": "hslider",
+					"label": "fx.eq.mon",
+					"varname": "fHslider6",
+					"shortname": "fx_eq_mon",
+					"address": "/effect/fx.eq.mon",
+					"index": 228,
+					"init": 1,
+					"min": 0,
+					"max": 1,
+					"step": 1
+				},
+				{
+					"type": "hslider",
+					"label": "fx.eq.mq",
+					"varname": "fHslider9",
+					"shortname": "fx_eq_mq",
+					"address": "/effect/fx.eq.mq",
+					"index": 240,
+					"meta": [
+						{ "scale": "log" }
+					],
+					"init": 0.899999976,
+					"min": 0.200000003,
+					"max": 12,
+					"step": 0.0002
+				},
+				{
+					"type": "hslider",
+					"label": "fx.eq.mtype",
+					"varname": "fHslider10",
+					"shortname": "fx_eq_mtype",
+					"address": "/effect/fx.eq.mtype",
+					"index": 224,
+					"meta": [
+						{ "style": "menu{'LOW SHELF':0;'BELL':1;'HIGH SHELF':2}" }
+					],
+					"init": 1,
+					"min": 0,
+					"max": 2,
+					"step": 1
+				},
+				{
+					"type": "hslider",
+					"label": "fx.eq.on",
+					"varname": "fHslider0",
+					"shortname": "fx_eq_on",
+					"address": "/effect/fx.eq.on",
+					"index": 200,
+					"init": 0,
+					"min": 0,
+					"max": 1,
+					"step": 1
+				},
+				{
+					"type": "hslider",
+					"label": "fx.ott.depth",
+					"varname": "fHslider22",
+					"shortname": "fx_ott_depth",
+					"address": "/effect/fx.ott.depth",
+					"index": 32,
+					"init": 0.349999994,
+					"min": 0,
+					"max": 1,
+					"step": 0.0001
+				},
+				{
+					"type": "hslider",
+					"label": "fx.ott.down",
+					"varname": "fHslider25",
+					"shortname": "fx_ott_down",
+					"address": "/effect/fx.ott.down",
+					"index": 124,
+					"init": 1,
+					"min": 0,
+					"max": 2,
+					"step": 0.0002
+				},
+				{
+					"type": "hslider",
+					"label": "fx.ott.on",
+					"varname": "fHslider21",
+					"shortname": "fx_ott_on",
+					"address": "/effect/fx.ott.on",
+					"index": 28,
+					"init": 0,
+					"min": 0,
+					"max": 1,
+					"step": 1
+				},
+				{
+					"type": "hslider",
+					"label": "fx.ott.time",
+					"varname": "fHslider23",
+					"shortname": "fx_ott_time",
+					"address": "/effect/fx.ott.time",
+					"index": 732,
+					"meta": [
+						{ "scale": "log" }
+					],
+					"init": 1,
+					"min": 0.00999999978,
+					"max": 10,
+					"step": 0.00001
+				},
+				{
+					"type": "hslider",
+					"label": "fx.ott.up",
+					"varname": "fHslider24",
+					"shortname": "fx_ott_up",
+					"address": "/effect/fx.ott.up",
+					"index": 36,
+					"init": 1,
+					"min": 0,
+					"max": 2,
+					"step": 0.0002
+				},
+				{
+					"type": "hslider",
+					"label": "fx.reverb.damp",
+					"varname": "fHslider56",
+					"shortname": "fx_reverb_damp",
+					"address": "/effect/fx.reverb.damp",
+					"index": 780,
+					"init": 0.5,
+					"min": 0,
+					"max": 1,
+					"step": 0.0001
+				},
+				{
+					"type": "hslider",
+					"label": "fx.reverb.mix",
+					"varname": "fHslider53",
+					"shortname": "fx_reverb_mix",
+					"address": "/effect/fx.reverb.mix",
+					"index": 184,
+					"init": 0.300000012,
+					"min": 0,
+					"max": 1,
+					"step": 0.0001
+				},
+				{
+					"type": "hslider",
+					"label": "fx.reverb.on",
+					"varname": "fHslider57",
+					"shortname": "fx_reverb_on",
+					"address": "/effect/fx.reverb.on",
+					"index": 4,
+					"init": 0,
+					"min": 0,
+					"max": 1,
+					"step": 1
+				},
+				{
+					"type": "hslider",
+					"label": "fx.reverb.size",
+					"varname": "fHslider55",
+					"shortname": "fx_reverb_size",
+					"address": "/effect/fx.reverb.size",
+					"index": 188,
+					"init": 0.5,
+					"min": 0,
+					"max": 1,
+					"step": 0.0001
+				},
+				{
+					"type": "hslider",
+					"label": "fx.reverb.type",
+					"varname": "fHslider54",
+					"shortname": "fx_reverb_type",
+					"address": "/effect/fx.reverb.type",
+					"index": 16,
+					"meta": [
+						{ "style": "menu{'ROOM':0;'PLATE':1}" }
+					],
+					"init": 0,
+					"min": 0,
+					"max": 1,
+					"step": 1
+				},
+				{
+					"type": "hslider",
+					"label": "master.volume",
+					"varname": "fHslider58",
+					"shortname": "master_volume",
+					"address": "/effect/master.volume",
+					"index": 720,
+					"init": 0.75,
+					"min": 0,
+					"max": 1,
+					"step": 0.0001
+				},
+				{
+					"type": "hslider",
+					"label": "seq.bpm",
+					"varname": "fHslider44",
+					"shortname": "seq_bpm",
+					"address": "/effect/seq.bpm",
+					"index": 176,
+					"init": 120,
+					"min": 60,
+					"max": 200,
+					"step": 1
+				}
+			]
+		}
+	]
+}

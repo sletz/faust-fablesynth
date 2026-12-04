@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#06070b">
+<title>FableSynth WT-1 · Faust</title>
+<meta name="description" content="Faust port of the FableSynth WT-1 wavetable synthesizer, running as WebAssembly in an AudioWorklet.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%2306070b'/%3E%3Cpath d='M6 24c4-12 8-12 10 0s6 12 10 0 6-10 8-4' stroke='%234de8ff' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Michroma&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="brand-name">FABLESYNTH</span><span class="brand-model">WT-1</span><span class="brand-port">Faust · WebAssembly</span></div>
+  <div class="presets">
+    <button id="prev" class="pill" aria-label="Previous preset">◀</button>
+    <select id="preset" aria-label="Factory preset"></select>
+    <button id="next" class="pill" aria-label="Next preset">▶</button>
+  </div>
+  <nav class="pages" aria-label="Pages">
+    <button id="page-edit" class="tab on">EDIT</button>
+    <button id="page-fx" class="tab">FX CHAIN</button>
+  </nav>
+  <div class="transport">
+    <button id="audio" class="pill">ENABLE AUDIO</button>
+    <button id="midi" class="pill" title="Use the browser's MIDI inputs">MIDI</button>
+    <button id="stop" class="pill" title="All notes off (Escape)">STOP</button>
+  </div>
+  <div class="status-wrap"><span id="status" class="status" role="status">Audio off — click “Enable audio” or play a key</span><div id="meter"></div></div>
+</header>
+<main id="device" aria-label="WT-1 device"></main>
+<footer id="keyboard"></footer>
+<p class="credits">Faust port of <a href="https://github.com/georgi/fablesynth">georgi/fablesynth</a> (WT-1 synth engine and FX chain) · <a href="https://github.com/sletz/faust-fablesynth">sources</a> · AGPL-3.0</p>
+<script type="module" src="app.js"></script>
+</body>
+</html>
