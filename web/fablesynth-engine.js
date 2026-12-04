@@ -21,6 +21,7 @@ import { FaustWasmDsp } from "./faust-wasm-dsp.js";
 
 export const blockSize = 128;
 export const voiceCount = 8;   // NVOICES (Engine.h)
+const quietLevel = 1e-5;       // ActivityGate::kIdleLevel, QUIET in dsp/fablefx.lib
 
 export class FableSynthEngine {
   /**
@@ -41,6 +42,7 @@ export class FableSynthEngine {
         retrigger: false,    // the gate must fall for one frame first
       });
     }
+    this.fxReady = false;    // the effect's last ready flag (effectHost in dsp/fablefx.lib)
     this.clock = 0;
     this.held = [];          // keys down, oldest first (held_)
     this.sustain = false;
@@ -184,6 +186,7 @@ export class FableSynthEngine {
       v.sounding = false;
     }
     this.effect.exports.instanceClear(0);
+    this.fxReady = false;
   }
 
   /** Renders `frames` (<= blockSize) into left/right; returns { active, peak }. */
@@ -220,8 +223,22 @@ export class FableSynthEngine {
       v.sounding = a[n - 1] > 0 || v.gate;
       if (v.sounding) active += 1;
     }
-    this.effect.compute(frames);
-    const l = this.effect.output(0), r = this.effect.output(1);
+    // Chain-level activity gate (ActivityGate in Fx::process): once the effect
+    // has reported that its input, output and tails have been quiet long
+    // enough, a block whose input stays under -100 dBFS skips it, its state
+    // frozen, and that silent input goes out as it is. A loud or non-finite
+    // sample wakes it.
+    let loud = false;
+    for (let i = 0; i < frames && !loud; i += 1) {
+      loud = !(Math.abs(inL[i]) <= quietLevel) || !(Math.abs(inR[i]) <= quietLevel);
+    }
+    let l = inL, r = inR;
+    if (loud || !this.fxReady) {
+      this.effect.compute(frames);
+      l = this.effect.output(0);
+      r = this.effect.output(1);
+      this.fxReady = this.effect.output(2)[frames - 1] > 0.5;
+    }
     let peak = 0;
     for (let i = 0; i < frames; i += 1) {
       left[i] = l[i];
