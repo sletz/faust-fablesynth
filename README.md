@@ -9,7 +9,8 @@ compressor, 8× oversampled drive, chorus, tape echo, ROOM/PLATE reverb,
 limiter). The 69 factory presets are included. The repository contains:
 
 - `dsp/`: the instrument in Faust. `fablesynth.dsp` is one voice and
-  `effect.dsp` the effect chain, run once on the sum of the voices. The 500
+  `effect.dsp` the effect chain, run once on the sum of the voices
+  (`effect_web.dsp` is the same chain with the fast math of the page). The 500
   parameters keep the string ids, ranges and defaults of the original
   (`params.lib`), and the six factory wavetables are regenerated from its code
   (`tables.lib`).
@@ -32,6 +33,7 @@ effects, user wavetables and the AI agent are out of scope.
 
 - `faust-rs` 0.9.7 or later. The voice uses `ondemand` (see "Computing only
   what is heard"), which the C++ Faust compiler does not have.
+- The Faust libraries, with `fastmath.lib`, which the page's effect uses.
 - `faust` itself, for its architecture files and for `make check`.
 - `faustprobe` (built from faust-rs), for the comparisons.
 - Python 3 with numpy and scipy, for the comparisons.
@@ -102,17 +104,65 @@ modulated forms of pitch, position and cutoff. When nothing modulates a value,
 it is computed once per block from the controls.
 
 The cost of one voice in wasm went from 45–53 % to 2.3–6.2 % of a core,
-depending on the preset (Node, M5). Eight voices of the heaviest presets plus
-the effect stay under 60 % in the browser.
+depending on the preset (Node, M5).
+
+The effect chain (`fablefx.lib`) follows the same rule:
+
+- The 8× oversampled drive runs only while it is heard: ON, with a mix above 0.
+- The chorus, the echo and each reverb tank run while they are ON. Switched
+  OFF, a stage runs on silent input with its feedback cut until what is left
+  in it has stayed under −100 dBFS long enough to empty its lines, then stops.
+  Switched ON again, it starts from silence, as the original resets it. Only
+  the selected reverb type runs.
+- On a third output (`effectHost`), the chain reports when its input, its
+  output and those tails have been quiet for 0.25 s plus the echo time. Both
+  hosts then skip it, as the original's `ActivityGate` does, until an input
+  sample rises above −100 dBFS.
+
+In WebAssembly every function of the C math library is a call into
+JavaScript. The page's effect is therefore compiled from `dsp/effect_web.dsp`,
+which sets `FASTMATH = 1` in `fablefx.lib`. The math computed at every sample
+then comes from `fastmath.lib`, polynomials written in Faust: the drive's
+waveshaper, the dB conversions of the dynamics, the echo's saturation, tone
+filter and tape LFOs, and the LFOs of the chorus and of the plate. With every
+stage on, this halves the cost of the effect in wasm. The plugin and the
+comparisons keep the C library (`dsp/effect.dsp`), which is faster in C++.
 
 Two rules that this code depends on, found while writing it:
 
-- A body rebuilds every stateful definition it names, also through a lambda
-  parameter bound outside it. Everything a body reads therefore enters as one
-  of its inputs.
+- A body rebuilds every stateful definition it names, also one that reaches it
+  through a lambda parameter bound by application (`g(x)` substitutes `x`
+  into the body). Everything a body reads therefore enters as one of its
+  inputs.
 - A nested `ondemand` around the finer mip-map read did not compile (faust-rs
-  reported an undeclared `fSlowOD…` variable). That read is computed
-  unconditionally.
+  reported an undeclared `fSlowOD…` variable, grame-cncm/faust-rs#28). That
+  read is computed unconditionally.
+
+### CPU
+
+The protocol is the same for the port and for the original engine (its C++,
+and the `wt1.wasm` its page runs):
+
+- one factory preset per render, on a fresh engine, at 48 kHz in 128-frame
+  blocks;
+- one second of silence, of a held C4, and of an eight-note chord;
+- the best of three rounds, on an Apple M5 with Node 22.
+
+Median over the 69 presets, with the worst preset in parentheses, in % of one
+core:
+
+| Engine | Silence | One note | Eight notes |
+| --- | --- | --- | --- |
+| Original, C++ | 0.33 (1.0) | 0.70 (2.4) | 1.8 (5.1) |
+| Port, C++ (plugin) | 0.28 (1.0) | 1.6 (2.4) | 6.4 (9.4) |
+| Original, wasm | 0.38 (1.3) | 0.85 (3.1) | 2.4 (6.7) |
+| Port, wasm (page) | 1.0 (2.8) | 7.0 (10.1) | 32 (51) |
+
+Before the effect was gated, the port took 1.6 / 2.4 / 7.3 % in C++ and
+5.1 / 10.4 / 35 % in wasm. What remains is the voice. The port evaluates the
+modulation at every sample, where the original does it once per block. The
+voice's wasm also calls the C math functions in JavaScript, where the
+original's wasm, built with emscripten, carries its own math library.
 
 ## Validation
 
@@ -125,17 +175,18 @@ Two rules that this code depends on, found while writing it:
   **137 of 138 renders pass.** The exception is FUTURE CHORD dry, whose
   release level depends on the phases.
 - **Effect chain**, `make fx-compare`. The original's dry render goes through
-  both effect chains. The residual is at most −117 dB of the signal over the
-  held part and −90 dB over the release, with zero latency between the two,
-  on all 69 presets.
+  both effect chains (`dsp/effect.dsp`, with the C library). The residual is
+  at most −117 dB of the signal over the held part and −90 dB over the
+  release, with zero latency between the two, on all 69 presets.
 - **Web engine**, `make web-compare`. The same comparison with one render per
-  preset, through the page's engine in single precision. 14 of 69 presets are
-  flagged, each one at the level that faustprobe gives with the same seed: the
-  flags come from the phases, not from the web engine.
+  preset, through the page's engine in single precision, with `fastmath.lib`
+  in the effect. 12 of 69 presets are flagged, each one at the level that
+  faustprobe gives with the same seed: the flags come from the phases, not
+  from the web engine.
 - **Plugin**, `make juce-compare` and `make juce-snapshot`. Over the 69
   presets, the C++ engine and the wasm engine differ by at most 0.007 dB of
   50 ms RMS envelope, and the plugin and its engine alone by at most
-  0.008 dB. The snapshot tool also checks the following, then renders the
+  0.023 dB. The snapshot tool also checks the following, then renders the
   editor:
   - the programs and MIDI program changes;
   - the state round trip and the edited flag;
@@ -148,6 +199,9 @@ Two rules that this code depends on, found while writing it:
 | Free-running LFOs (not RETRIG) | one per engine, synced to the host transport | one per voice; a voice that is not computed freezes its LFO |
 | Modulation timing | evaluated per block and ramped | per sample |
 | FX destinations of the matrix (43–48) | modulate the effect chain | not ported |
+| Drive, chorus, echo, reverb ON/OFF | the wet signal fades over 20 ms, then the stage is reset | switches at once; the stage then empties and stops |
+| Drive switched back on | FIR history cleared | its last 49 samples, under the 20 ms wet ramp |
+| Effect chain asleep | the chorus LFO and the tape wow and flutter advance over the skipped span | they stop with the chain |
 | Voice steal | 4 ms fade-out before the new note | the new note starts at once (the gate falls for one frame) |
 | Mono retrigger | soft attack from the current level | the envelopes restart as a new note |
 | Filter and reverb type changes | crossfaded over a few ms | immediate |
@@ -170,8 +224,9 @@ holds only `web/` with its compiled modules, which are ignored on `main`, and
 is updated by hand with `make pages`.
 
 The page runs the voice and the effect in an AudioWorklet
-(`fablesynth-processor.js`, `fablesynth-engine.js`). Its EDIT and FX CHAIN
-pages carry every control of the port, with the original's displays (the
+(`fablesynth-processor.js`, `fablesynth-engine.js`). Its effect is built from
+`dsp/effect_web.dsp` (see "Computing only what is heard"). Its EDIT and FX
+CHAIN pages carry every control of the port, with the original's displays (the
 wavetable in perspective, the filter response, the envelopes, the LFO shape)
 and the 16 routes of the matrix. Play it with the mouse, the computer
 keyboard (A W S E D F T G Y H U J K, Z/X for the octave) or Web MIDI. The

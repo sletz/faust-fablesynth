@@ -23,6 +23,19 @@ frac(x) = x - floor(x);
 clip(lo, hi, x) = max(lo, min(hi, x));
 tauK(t) = 1 - exp(-1 / (t * SR));
 
+// The math computed at every sample (the drive's waveshaper, the dynamics'
+// dB conversions, the echo's saturation, tone filter and tape LFOs, the LFOs
+// of the chorus and the plate): the C library when FASTMATH = 0, fastmath.lib
+// (prefix fa, polynomials written in Faust) when 1. In WebAssembly every C
+// math function is a call into JavaScript, and fastmath halves the cost of the
+// chain; in C++ it makes it slower (its logarithms lose to the C library in a
+// scalar loop). dsp/effect.dsp keeps 0 (the plugin, the comparisons);
+// dsp/effect_web.dsp sets 1 for the page: library("fablefx.lib")[FASTMATH = 1;].
+// fastmath is within a few ulps of the C library in single precision, except
+// ftanh (5.5e-6 absolute), used only where the ADAA shapers fall back to tanh.
+FASTMATH = 0;
+fm(exact, fast) = select2(FASTMATH, exact, fast);
+
 // One-pole smoothers (Smooth). snapSmooth starts on its target, as the
 // original snaps most of them when it is prepared; glide starts from 0.
 first = 1 - mem(1);
@@ -35,6 +48,41 @@ dryGate(on, a) = select2(on, 1, cos(a * PI / 2));
 
 // Stereo stage e when c, else a pair of wires.
 on2(c, e) = _, _ <: ((_, _), e) : ro.interleave(2, 2) : select2(c), select2(c);
+
+//==============================================================================
+// Computing only what is heard. faust-rs computes both branches of a select2,
+// so a stage that is off still costs its full price unless it runs under
+// `(cond, inputs) : ondemand(f)`, which computes f only while cond holds and
+// holds its outputs otherwise.
+
+// The level under which the original's ActivityGate calls a signal silent
+// (ActivityGate::kIdleLevel, -100 dBFS).
+QUIET = 1e-5;
+loud(x) = abs(x) > QUIET;
+
+// gate2(c, hold, f): f is a stereo stage with a third output, its tail level
+// (what still sounds inside it: a delay line, a reverb tank). f runs while c
+// holds. When c falls, f runs on silent input until its tail has been quiet
+// for hold samples, then stops with its state frozen: when c rises again it
+// starts from silence, as the original resets the stages it gates, instead of
+// replaying what was left in its lines. Outputs f's two outputs (meaningful
+// while c holds), its tail level, and whether it ran on this sample. The state
+// counts the quiet samples still to run, so that a stage that is off from the
+// start, where everything is silent, never runs.
+gate2(c, hold, f) = (core ~ _) : (!, _, _, _, _)
+with {
+    core(left, l, r) = left1, y, run
+    with {
+        run = c | (left > 0);
+        y = (run, l * c, r * c) : ondemand(f);
+        left1 = select2(c | loud(y : (!, !, _)), max(0, left - 1), hold);
+    };
+};
+
+// The stage when c, else a pair of wires (as on2), computed only while it
+// sounds (gate2). Outputs left, right, its tail level and whether it ran.
+on2g(c, hold, f, l, r) = select2(c, l, y : (_, !, !, !)), select2(c, r, y : (!, _, !, !)), (y : (!, !, _, _))
+with { y = gate2(c, hold, f, l, r); };
 
 // 4-point cubic Hermite (Catmull-Rom) between y0 and y1.
 herm(ym1, y0, y1, y2, f) = ((c3 * f + c2) * f + c1) * f + y0
@@ -63,6 +111,9 @@ with {
 rbjW(f) = 2 * PI * clip(5, SR * 0.49, f) / SR;
 lowpass(f, q, x) = biquad((1 - cw) / 2 / a0, (1 - cw) / a0, (1 - cw) / 2 / a0, -2 * cw / a0, (1 - al) / a0, x)
 with { w = rbjW(f); cw = cos(w); al = sin(w) / (2 * q); a0 = 1 + al; };
+// lowpass with its coefficients computed at every sample (a modulated cutoff)
+lowpassM(f, q, x) = biquad((1 - cw) / 2 / a0, (1 - cw) / a0, (1 - cw) / 2 / a0, -2 * cw / a0, (1 - al) / a0, x)
+with { w = rbjW(f); cw = fm(cos(w), fa.fcos(w)); al = fm(sin(w), fa.fsin(w)) / (2 * q); a0 = 1 + al; };
 highpass(f, q, x) = biquad((1 + cw) / 2 / a0, 0 - (1 + cw) / a0, (1 + cw) / 2 / a0, -2 * cw / a0, (1 - al) / a0, x)
 with { w = rbjW(f); cw = cos(w); al = sin(w) / (2 * q); a0 = 1 + al; };
 // type 0: low shelf, 1: peaking, 2: high shelf
@@ -85,7 +136,7 @@ with {
 };
 
 // Overflow-safe ln(cosh(z)), the antiderivative of tanh (AdaaTanh::lcosh).
-lcosh(z) = abs(z) + log(1 + exp(-2 * abs(z))) - LN2;
+lcosh(z) = abs(z) + fm(log(1 + exp(-2 * abs(z))), fa.flog1p(fa.fexp(-2 * abs(z)))) - LN2;
 
 //==============================================================================
 // PeakGuard: stereo-linked gain holding the peak under the ceiling c, with an
@@ -153,10 +204,10 @@ with {
     down = clip(0, 2, P_fx_ott_down);
     att(b) = tauK(max(0.0001, ba.take(b + 1, (0.008, 0.003, 0.001)) * time));
     rel(b) = tauK(max(0.0001, ba.take(b + 1, (0.18, 0.12, 0.08)) * time));
-    gain(b) = exp(gr * DB2LN)
+    gain(b) = fm(exp(gr * DB2LN), fa.fexp(gr * DB2LN))
     with {
         env = follow(att(b), rel(b), max(abs(bL(b)), abs(bR(b))));
-        db = 20 * log10(max(1e-9, env));
+        db = fm(20 * log10(max(1e-9, env)), fa.flinear2db(max(1e-9, env)));
         fl = clip(0, 1, (db + 90) / 18);
         tgt = min(24, softRamp(-36 - db, 6) * 0.75) * up * fl - softRamp(db + 18, 6) * 0.9 * down;
         gr = (\(g).(g + (tgt - g) * select2(tgt < g, rel(b), att(b)))) ~ _;
@@ -177,10 +228,10 @@ with {
     env = follow(tauK(clip(0.0001, 0.1, P_fx_comp_att)), tauK(clip(0.01, 2, P_fx_comp_rel)), max(abs(inL), abs(inR)));
     thr = snapSmooth(k20, clip(-40, 0, P_fx_comp_thr));
     ratio = snapSmooth(k20, clip(1, 20, P_fx_comp_ratio));
-    over = 20 * log10(max(1e-9, env)) - thr;
+    over = fm(20 * log10(max(1e-9, env)), fa.flinear2db(max(1e-9, env))) - thr;
     slope = 1 / ratio - 1;
     grDb = select2(over <= 0, select2(over < 9, slope * (over - 4.5), slope * over * over / 18), 0);
-    gain = exp(grDb * DB2LN);
+    gain = fm(exp(grDb * DB2LN), fa.fexp(grDb * DB2LN));
     g = gain * autoGain(inL, inR, gain * inL, gain * inR);
     wet = glide(k20, P_fx_comp_on > 0.5);
 };
@@ -223,7 +274,7 @@ with {
         mid = abs(dz) <= 1e-5;
         zm = 0.5 * (z + p);
         dzs = select2(mid, dz, 1);
-        soft = select2(mid, (Lc(q) - lp(q)) / dzs, ma.tanh(zm));
+        soft = select2(mid, (Lc(q) - lp(q)) / dzs, fm(ma.tanh(zm), fa.ftanh(zm)));
         tape = select2(mid, (fTape(z) - fTape(p)) / dzs, evalTape(zm));
         hard = select2(mid, (fHard(z) - fHard(p)) / dzs, clip(-1, 1, zm));
         shaped = (softW * soft + driveTape * tape + driveHard * hard) * driveNorm;
@@ -239,8 +290,14 @@ with {
 driveCh(x) = drivePre * x : hbUp1 : hbUp2 : hbUp3 : shaper8 : hbDn3 : hbDn2 : hbDn1 : driveTone;
 driveMix = clip(0, 1, P_fx_drive_mix);
 driveOn = (P_fx_drive_on > 0.5) & (driveMix > 0);
-driveStage(l, r) = select2(driveOn, dl, dry * dl + wet * driveCh(l)), select2(driveOn, dr, dry * dr + wet * driveCh(r))
+// The oversampled path runs only while the drive is heard (driveSilent in
+// Fx::process): it has no tail, and a wet gain of zero, OFF or mix 0, makes it
+// dead weight. Its state is frozen meanwhile: when it comes back, its FIR
+// history (49 samples) is stale where the original clears it, under a wet gain
+// that ramps up from 0 over 20 ms.
+driveStage(l, r) = select2(driveOn, dl, dry * dl + wet * (y : (_, !))), select2(driveOn, dr, dry * dr + wet * (y : (!, _)))
 with {
+    y = (driveOn, l, r) : ondemand(\(a, b).(driveCh(a), driveCh(b)));
     dl = l @ DRIVE_LATENCY;
     dr = r @ DRIVE_LATENCY;
     k20 = tauK(0.02);
@@ -250,12 +307,13 @@ with {
 
 //==============================================================================
 // Chorus: two taps of the mono sum around 12 ms and 17 ms, swept in opposite
-// directions by one sine LFO.
+// directions by one sine LFO. Third output: what is written to the line (the
+// tail level for gate2).
 
-chorusStage(l, r) = dry * l + wet * c1, dry * r + wet * c2
+chorusStage(l, r) = dry * l + wet * c1, dry * r + wet * c2, abs(mono)
 with {
     ph = (\(p).(frac(p + P_fx_chorus_rate / SR))) ~ _;
-    lfo = sin(2 * PI * ph);
+    lfo = fm(sin(2 * PI * ph), fa.fsin2pi(ph));
     depth = 0.0008 + P_fx_chorus_depth * 0.0045;
     mono = 0.5 * (l + r);
     c1 = hermTap(0.05 * SR, mono, (0.012 + depth * lfo) * SR);
@@ -269,24 +327,29 @@ with {
 //==============================================================================
 // Tape echo: wow and flutter (six slow sines), PING-PONG or STEREO feedback,
 // ADAA tanh saturation, 45 Hz high-pass and TONE low-pass in the loop, a
-// -1 dBFS guard on what is written back, and WIDTH on the wet signal.
+// -1 dBFS guard on what is written back, and WIDTH on the wet signal. Third
+// output: the level written to the lines (the tail level for gate2: once it
+// has been quiet for the length of a line, both lines are silent).
 
-adaaTanh(z0) = select2(abs(dz) > 1e-5, ma.tanh(0.5 * (z + z')), (f - f') / select2(abs(dz) > 1e-5, 1, dz))
+adaaTanh(z0) = select2(abs(dz) > 1e-5, fm(ma.tanh(0.5 * (z + z')), fa.ftanh(0.5 * (z + z'))), (f - f') / select2(abs(dz) > 1e-5, 1, dz))
 with {
     z = clip(-100, 100, z0);
     f = lcosh(z);
     dz = z - z';
 };
 // TapePhasor: sin(ph0) on the first sample.
-tapeSine(hz, ph0) = sin(2 * PI * mem((\(p).(frac(p + hz / SR))) ~ _) + ph0);
+tapeSine(hz, ph0) = fm(sin(2 * PI * p + ph0), fa.fsin2pi(p + ph0 / (2 * PI)))
+with { p = mem((\(q).(frac(q + hz / SR))) ~ _); };
 echoTime = clip(0.02, 1.5, select2(P_fx_delay_sync > 0.5, P_fx_delay_time,
                                    60 / max(1, P_seq_bpm) * ba.selectn(6, clip(0, 5, int(P_fx_delay_div)), 1.0, 1.5, 0.5, 0.75, 1.0 / 3.0, 0.25)));
-echoStage(l, r) = (core ~ (_, _)) : (!, !, _, _)
+echoStage(l, r) = (core ~ (_, _)) : \(wa, wb, oa, ob).(oa, ob, max(abs(wa), abs(wb)))
 with {
     k20 = tauK(0.02);
     k30 = tauK(0.03);
     dt = snapSmooth(tauK(0.08), echoTime);
-    fb = snapSmooth(k20, clip(0, 0.92, P_fx_delay_fb));
+    // no feedback while OFF: what gate2 then feeds is silence, so the lines
+    // empty in one line length, as the original resets them
+    fb = snapSmooth(k20, clip(0, 0.92, P_fx_delay_fb)) * (P_fx_delay_on > 0.5);
     wow = snapSmooth(k30, clip(0, 1, P_fx_delay_wow)) * 0.0025;
     flutter = snapSmooth(k30, clip(0, 1, P_fx_delay_flutter)) * 0.00022;
     driftL = wow * (0.72 * tapeSine(0.23, 0) + 0.28 * tapeSine(0.37, 0)) + flutter * tapeSine(6.7, 0);
@@ -294,7 +357,8 @@ with {
     mode = snapSmooth(k30, P_fx_delay_mode > 0.5);
     sat = snapSmooth(k30, clip(0, 1, P_fx_delay_sat));
     kSat = 1 + sat * 4;
-    toneHz = pow(2, snapSmooth(k30, log2(clip(400, 12000, P_fx_delay_tone))));
+    toneLog = snapSmooth(k30, log2(clip(400, 12000, P_fx_delay_tone)));
+    toneHz = fm(pow(2, toneLog), fa.fexp2(toneLog));
     width = snapSmooth(k30, clip(0, 1, P_fx_delay_width));
     mix = clip(0, 1, P_fx_delay_mix) * 0.85;
     wet = snapSmooth(k20, wetGate(1, mix));
@@ -310,8 +374,8 @@ with {
         recR = mode * r + fb * (dL + mode * (dR - dL));
         sL = recL + sat * (adaaTanh(kSat * recL) / kSat - recL);
         sR = recR + sat * (adaaTanh(kSat * recR) / kSat - recR);
-        fL = sL : highpass(45, 0.707) : lowpass(toneHz, 0.707);
-        fR = sR : highpass(45, 0.707) : lowpass(toneHz, 0.707);
+        fL = sL : highpass(45, 0.707) : lowpassM(toneHz, 0.707);
+        fR = sR : highpass(45, 0.707) : lowpassM(toneHz, 0.707);
         wG = peakGuard(0.8912509381337456, fL, fR);
         wL = wG : (_, !);
         wR = wG : (!, _);
@@ -330,11 +394,12 @@ with { lpf = *(1 - damp) : (+ ~ *(damp)); };
 fvAllpass(len, x) = ((+(x') : @(max(0, len - 1))) ~ *(0.5)) - x;
 COMB_TUNE = (1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617);
 AP_TUNE = (556, 441, 341, 225);
-room(size, l, r) = side(0), side(23)
+// k: 1 while the tank is heard, 0 to let it empty (no comb feedback)
+room(size, k, l, r) = side(0), side(23)
 with {
     scale = SR / 44100;
     input = (l + r) * 0.015;
-    rs = 0.7 + size * 0.28;
+    rs = (0.7 + size * 0.28) * k;
     d441 = clip(0, 0.99, 0.4 - size * 0.2);
     damp = select2(d441 > 0, 0, pow(d441, 44100 / SR));
     side(sp) = sum(i, 8, fvComb(int((ba.take(i + 1, COMB_TUNE) + sp) * scale), rs, damp, input))
@@ -342,7 +407,8 @@ with {
 };
 
 PLATE_FS = 29761.0;
-plate(size, dampP, x0) = (tank ~ (_, _)) : (!, !, _, _)
+// k: 1 while the tank is heard, 0 to let it empty (no recirculation)
+plate(size, dampP, k, x0) = (tank ~ (_, _)) : (!, !, _, _)
 with {
     K = SR / PLATE_FS;
     len(n) = max(2, int(n * K + 0.5));
@@ -361,7 +427,8 @@ with {
     damp = exp(-2 * PI * 16000 * pow(2, -4.2 * clip(0, 1, dampP)) / SR);
     exc = 16 * K;
     // rotating phasor: sin(inc + ph0) on the first sample
-    oscIm(hz, ph0) = sin(2 * PI * ((\(p).(frac(p + hz / SR))) ~ _) + ph0);
+    oscIm(hz, ph0) = fm(sin(2 * PI * p + ph0), fa.fsin2pi(p + ph0 / (2 * PI)))
+    with { p = (\(q).(frac(q + hz / SR))) ~ _; };
     // modulated allpass, its delay swept by a slow sine (Line::tapFrac)
     modAp(n, ph0, hz, a) = d - 0.7 * v
     with {
@@ -380,11 +447,11 @@ with {
     with {
         endL = w1fb @ (len(3720) - 1);
         endR = w4fb @ (len(3163) - 1);
-        l0 = modAp(672, 0, 0.5, x + decay * endR);           // line 0 (4453)
+        l0 = modAp(672, 0, 0.5, x + k * decay * endR);       // line 0 (4453)
         a2 = apOut(1800, lp(l0 @ len(4453)) * decay);
         w1 = a2 : (_, !);                                      // line 1 (3720)
         l2 = a2 : (!, _);                                      // line 2 (1800)
-        l3 = modAp(908, PI / 2, 0.31, x + decay * endL);      // line 3 (4217)
+        l3 = modAp(908, PI / 2, 0.31, x + k * decay * endL);  // line 3 (4217)
         a5 = apOut(2656, lp(l3 @ len(4217)) * decay);
         w4 = a5 : (_, !);                                      // line 4 (3163)
         l5 = a5 : (!, _);                                      // line 5 (2656)
@@ -395,15 +462,22 @@ with {
     };
 };
 
+// The stage when ON, else a pair of wires. Only the selected tank runs (each
+// under its own gate2, so that the other one drains and stops); the type
+// switches at once, where the original crossfades over 4 ms. Third output: the
+// tanks' level before the wet mix, so that a tail hidden by mix 0 still counts.
 PLATE_GAIN = 0.62;
-reverbStage(l, r) = dry * l + wet * vL, dry * r + wet * vR
+reverbStage(l, r) = select2(on, l, dry * l + wet * vL), select2(on, r, dry * r + wet * vR), max(R : (!, !, _, !), P : (!, !, _, !))
 with {
+    on = P_fx_reverb_on > 0.5;
     size = clip(0, 1, P_fx_reverb_size);
     plateOn = P_fx_reverb_type > 0.5;
-    roomLR = room(size, l, r);
-    plateLR = plate(size, P_fx_reverb_damp, (l + r) * 0.5);
-    vL = select2(plateOn, roomLR : (_, !), (plateLR : (_, !)) * PLATE_GAIN);
-    vR = select2(plateOn, roomLR : (!, _), (plateLR : (!, _)) * PLATE_GAIN);
+    withTail(a, b) = a, b, max(abs(a), abs(b));
+    roomOn = on & (1 - plateOn);
+    R = gate2(roomOn, VERB_HOLD, \(a, b).(room(size, roomOn, a, b) : withTail), l, r);
+    P = gate2(on & plateOn, VERB_HOLD, \(a, b).(plate(size, P_fx_reverb_damp, on & plateOn, (a + b) * 0.5) : withTail), l, r);
+    vL = select2(plateOn, R : (_, !, !, !), (P : (_, !, !, !)) * PLATE_GAIN);
+    vR = select2(plateOn, R : (!, _, !, !), (P : (!, _, !, !)) * PLATE_GAIN);
     k20 = tauK(0.02);
     mix = clip(0, 1, P_fx_reverb_mix) * 0.9;
     wet = snapSmooth(k20, wetGate(1, mix));
@@ -440,7 +514,7 @@ with {
         m75 = -0.0234375 * x0 + 0.2265625 * x1 + 0.8671875 * x2 - 0.0703125 * x;
     };
     pk = max(isp4(xl), isp4(xr));
-    gDb = select2(pk > LIM_CEIL, 0, 20 * log10(LIM_CEIL / pk));
+    gDb = select2(pk > LIM_CEIL, 0, fm(20 * log10(LIM_CEIL / pk), fa.flinear2db(LIM_CEIL / pk)));
     wmin = gDb : ba.slidingMin(la + 1, LA_MAX + 1);
     // release state (dB) and hold counter
     hr(rp, hp) = rN, hN
@@ -456,16 +530,43 @@ with {
     envDb = (relDb : ba.slidingSump(la, LA_MAX)) / la;
     dl = xl @ la;
     dr = xr @ la;
-    gg0 = select2(envDb >= 0, exp(envDb * DB2LN), 1);
+    gg0 = select2(envDb >= 0, fm(exp(envDb * DB2LN), fa.fexp(envDb * DB2LN)), 1);
     pd = max(abs(dl), abs(dr));
     gg = select2(gg0 * pd > LIM_CEIL, gg0, LIM_CEIL / max(pd, 1e-30));
 };
 
 //==============================================================================
 
-effect = (_, _, !)
-       : guard : eqStage : guard : ottStage : guard : compStage : guard
-       : driveStage : guard : on2(P_fx_chorus_on > 0.5, chorusStage) : guard
-       : on2(P_fx_delay_on > 0.5, echoStage) : guard
-       : on2(P_fx_reverb_on > 0.5, reverbStage) : guard
-       : masterStage : dcStage : limiter;
+// The chain, with the chain-level activity gate of Fx::process
+// (ActivityGate.h). Third output, ready: 1 once the input, the output and the
+// tails (chorus line, echo lines, reverb tank) have been quiet for 0.25 s
+// plus the echo time. From then on a host may skip the whole chain, its state
+// frozen, for as long as its input stays quiet, and output that silent input
+// (web/fablesynth-engine.js, juce/Source/FableEngine.h). The free-running
+// LFOs of the chorus and the echo then stop with it, where the original
+// advances their phase over the skipped span.
+IDLE_HOLD = 0.25;
+IDLE_MAX = int(2 * SR);
+CHORUS_HOLD = int(0.06 * SR);   // the chorus line holds 50 ms
+ECHO_HOLD = int(1.52 * SR);     // the echo lines hold 1.51 s
+VERB_HOLD = int(IDLE_HOLD * SR);
+
+effectHost(inL, inR, activity) = outL, outR, ready
+with {
+    a = (inL, inR) : guard : eqStage : guard : ottStage : guard : compStage : guard : driveStage : guard;
+    ch = a : on2g(P_fx_chorus_on > 0.5, CHORUS_HOLD, chorusStage);
+    ec = ch : (_, _, !, !) : guard : on2g(P_fx_delay_on > 0.5, ECHO_HOLD, echoStage);
+    rv = ec : (_, _, !, !) : guard : reverbStage;
+    out = rv : (_, _, !) : guard : masterStage : dcStage : limiter;
+    outL = out : (_, !);
+    outR = out : (!, _);
+    tail = max(ch : (!, !, _, !), max(ec : (!, !, _, !), rv : (!, !, _)));
+    // the echo time while the echo is on; while it drains, its whole line
+    horizon = select2(P_fx_delay_on > 0.5, select2(ec : (!, !, !, _), 0, 1.52), echoTime);
+    sounding = loud(inL) | loud(inR) | loud(outL) | loud(outR) | loud(tail);
+    quiet = (\(q).(select2(sounding, min(q + 1, IDLE_MAX), 0))) ~ _;
+    ready = quiet >= int((IDLE_HOLD + horizon) * SR);
+};
+
+// The chain alone (for faustprobe's polyphonic wrapper and the comparisons).
+effect = effectHost : (_, _, !);

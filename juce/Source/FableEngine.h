@@ -169,6 +169,7 @@ public:
             v.sounding = false;
         }
         effect.dsp->instanceClear();
+        effect.ready = false;
     }
 
     // Renders frames (<= blockSize) into left/right; returns the voices sounding.
@@ -217,9 +218,26 @@ public:
             if (v.sounding)
                 ++active;
         }
-        FAUSTFLOAT* ins[3] = { inL, inR, activity };
-        FAUSTFLOAT* outs[2] = { left, right };
-        effect.dsp->compute (frames, ins, outs);
+        // Chain-level activity gate (ActivityGate in Fx::process): once the
+        // effect has reported that its input, output and tails have been quiet
+        // long enough, a block whose input stays under -100 dBFS skips it, its
+        // state frozen, and that silent input goes out as it is. A loud or
+        // non-finite sample wakes it.
+        bool loud = false;
+        for (int i = 0; i < frames && ! loud; ++i)
+            loud = ! (std::abs (inL[i]) <= quietLevel) || ! (std::abs (inR[i]) <= quietLevel);
+        if (loud || ! effect.ready)
+        {
+            FAUSTFLOAT* ins[3] = { inL, inR, activity };
+            FAUSTFLOAT* outs[3] = { left, right, effect.ready_.data() };
+            effect.dsp->compute (frames, ins, outs);
+            effect.ready = effect.ready_[size_t (frames - 1)] > 0.5f;
+        }
+        else
+        {
+            std::copy (inL, inL + frames, left);
+            std::copy (inR, inR + frames, right);
+        }
         return active;
     }
 
@@ -258,7 +276,10 @@ private:
         std::unique_ptr<FableEffect> dsp;
         ZoneMap zones;
         std::array<std::array<FAUSTFLOAT, blockSize>, 3> in {};
+        std::array<FAUSTFLOAT, blockSize> ready_ {}; // third output: may the chain be frozen
+        bool ready = false;                          // its last value
     };
+    static constexpr float quietLevel = 1e-5f; // ActivityGate::kIdleLevel, QUIET in dsp/fablefx.lib
 
     std::array<Voice, numVoices> voices;
     Effect effect;

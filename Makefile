@@ -89,9 +89,11 @@ web/dsp/voice.wasm: dsp/fablesynth.dsp dsp/params.lib dsp/tables.lib
 	"$(FAUSTRS)" -lang wasm -single --timeout 0 dsp/fablesynth.dsp -o $@
 	sed -i.bak 's|$(CURDIR)/dsp/||g' web/dsp/voice.json && rm -f web/dsp/voice.json.bak
 
-web/dsp/effect.wasm: dsp/effect.dsp dsp/fablefx.lib dsp/fxfir.lib dsp/params.lib
+# The page's effect takes the per-sample math of fastmath.lib (FASTMATH in
+# dsp/fablefx.lib): dsp/effect_web.dsp, not dsp/effect.dsp.
+web/dsp/effect.wasm: dsp/effect_web.dsp dsp/effect.dsp dsp/fablefx.lib dsp/fxfir.lib dsp/params.lib
 	mkdir -p web/dsp
-	"$(FAUSTRS)" -lang wasm -single --timeout 0 dsp/effect.dsp -o $@
+	"$(FAUSTRS)" -lang wasm -single --timeout 0 dsp/effect_web.dsp -o $@
 	sed -i.bak 's|$(CURDIR)/dsp/||g' web/dsp/effect.json && rm -f web/dsp/effect.json.bak
 
 web-serve: web

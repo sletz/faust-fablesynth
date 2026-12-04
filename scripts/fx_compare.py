@@ -75,7 +75,7 @@ def main():
                 sets += ["--set", "%s=%.9g" % (p, vals[k])]
         C.run([fp, "--double", "-I", os.path.join(C.ROOT, "dsp"), "--sr", str(C.SR), "-n", str(total), "--clamp",
                "--quiet", "--in", "file:" + wav, *sets, "--out", pre + ".port.npy", effect])
-        port = np.load(pre + ".port.npy")
+        port = np.load(pre + ".port.npy")[:, :2]  # the third output is the activity gate's flag
         r = np.zeros((total, 2))
         r[warm:] = ref[:total - warm]
         # latency check: best lag of the port against the reference, on the left channel
