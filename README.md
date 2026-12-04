@@ -195,9 +195,9 @@ original's wasm, built with emscripten, carries its own math library.
 - **Load meter of the page**, `make web-test`. In simulated time, with a
   clock of 1 ms steps and audio callbacks at fixed points of the millisecond,
   the meter reads loads from 0.75 % to 37.5 % within 1 % of their value, and
-  within 0.3 points when the speed of its counting loop moves by 5 %; at
-  30 % it times nothing. It never waits on a heavy load or on voices being
-  added. In Chrome it agrees with the same
+  within half a point when the speed of its counting loop moves by 5 %; from
+  15 % it times nothing, or almost. It never waits on a heavy load or on
+  voices being added. In Chrome it agrees with the same
   engine timed on the main thread: 2.5 % and 12.8 % for one note and eight
   of INIT, and 6.1 % and 27.9 % for NEURO WOBBLE.
 

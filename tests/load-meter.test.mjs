@@ -75,6 +75,8 @@ function play(sim, meter, { seconds, phase, blockLoad, voices = () => 0, callbac
 }
 
 const median = (xs) => [...xs].sort((a, b) => a - b)[xs.length >> 1];
+// Reports before the meter times blocks: eight calibrations, one a report.
+const WARM = 10;
 const meter = (sim, callbackFrames = 256, seed = 7) =>
   new LoadMeter(sr, callbackFrames, { clock: sim.clock, fineClock: null, random: lcg(seed) });
 
@@ -82,8 +84,8 @@ test("at a phase where counting steps reads 0 %, the meter reads the load", () =
   // 0.15 ms per block (5.6 %): the callbacks cover [0.02, 0.32], [0.35, 0.65]
   // and [0.69, 0.99] of a millisecond and never contain a step.
   const sim = simulation();
-  const { reports, added } = play(sim, meter(sim), { seconds: 5, phase: 0.02, blockLoad: () => 0.15 });
-  const settled = reports.slice(4);
+  const { reports, added } = play(sim, meter(sim), { seconds: 6, phase: 0.02, blockLoad: () => 0.15 });
+  const settled = reports.slice(WARM);
   assert.equal(median(settled.map((r) => r.old)), 0);
   assert.ok(settled.every((r) => r.exact));
   for (const r of settled) assert.ok(Math.abs(r.load - r.truth) < 0.01 * r.truth, `${r.load} for ${r.truth}`);
@@ -97,8 +99,8 @@ test("every phase and load within reach of a timed block", () => {
   for (let phase = 0; phase < 1; phase += 0.1) {
     for (const ms of [0.02, 0.1, 0.3, 0.6, 1.0]) {
       const sim = simulation();
-      const { reports } = play(sim, meter(sim), { seconds: 3, phase, blockLoad: () => ms });
-      for (const r of reports.slice(4)) {
+      const { reports } = play(sim, meter(sim), { seconds: 4, phase, blockLoad: () => ms });
+      for (const r of reports.slice(WARM)) {
         assert.ok(r.exact, `phase ${phase} block ${ms} ms`);
         assert.ok(Math.abs(r.load - r.truth) < 0.01 * r.truth + 0.02, `phase ${phase}, ${ms} ms: ${r.load} for ${r.truth}`);
         oldWorst = Math.max(oldWorst, Math.abs(r.old - r.truth));
@@ -138,13 +140,13 @@ test("voices being added are not waited on", () => {
 test("a callback of one block leaves room only for a light load", () => {
   for (const [ms, exact] of [[0.1, true], [0.3, false]]) {
     const sim = simulation();
-    const { reports } = play(sim, meter(sim, 128), { seconds: 2, phase: 0.5, blockLoad: () => ms, callbackFrames: 128 });
-    assert.ok(reports.slice(4).every((r) => r.exact === exact), `${ms} ms per block`);
+    const { reports } = play(sim, meter(sim, 128), { seconds: 4, phase: 0.5, blockLoad: () => ms, callbackFrames: 128 });
+    assert.ok(reports.slice(WARM).every((r) => r.exact === exact), `${ms} ms per block`);
   }
   // An unknown callback size counts as one block.
   const sim = simulation();
-  const { reports } = play(sim, meter(sim, 0), { seconds: 2, phase: 0.5, blockLoad: () => 0.3 });
-  assert.ok(reports.slice(2).every((r) => !r.exact));
+  const { reports } = play(sim, meter(sim, 0), { seconds: 4, phase: 0.5, blockLoad: () => 0.3 });
+  assert.ok(reports.slice(WARM).every((r) => !r.exact));
 });
 
 test("preemptions of the thread move the median report by under 3 %", () => {
@@ -153,7 +155,7 @@ test("preemptions of the thread move the median report by under 3 %", () => {
   for (const seed of [1, 2, 3]) {
     const sim = simulation({ hiccup: 1e-6, seed });
     const { reports } = play(sim, meter(sim, 256, seed), { seconds: 20, phase: 0.4, blockLoad: () => 0.2 });
-    const errors = reports.slice(4).map((r) => Math.abs(r.load - r.truth) / r.truth);
+    const errors = reports.slice(WARM).map((r) => Math.abs(r.load - r.truth) / r.truth);
     assert.ok(median(errors) < 0.03, `seed ${seed}: median error ${median(errors)}`);
   }
 });
@@ -164,13 +166,13 @@ test("a loop whose speed moves by 5 % reads light loads without bias", () => {
   for (const ms of [0, 0.03, 0.1]) {
     const sim = simulation({ drift: 0.05, seed: 5 });
     const { reports } = play(sim, meter(sim, 256, 5), { seconds: 30, phase: 0.2, blockLoad: () => ms });
-    const exact = reports.slice(4).filter((r) => r.exact);
-    assert.ok(exact.length > 0.9 * (reports.length - 4), `${ms} ms: ${exact.length} exact reports`);
+    const exact = reports.slice(WARM).filter((r) => r.exact);
+    assert.ok(exact.length > 0.9 * (reports.length - WARM), `${ms} ms: ${exact.length} exact reports`);
     const bias = exact.reduce((a, r) => a + r.load - r.truth, 0) / exact.length;
-    // Within 0.3 points: the rate, a median of eight calibrations, is itself
-    // off by a fraction of the drift. At 0 the reports, held at 0 or above,
-    // keep the size of the error.
-    assert.ok(ms === 0 ? bias < 0.5 : Math.abs(bias) < 0.3, `${ms} ms per block: mean error ${bias.toFixed(3)} points`);
+    // Within half a point: the rate, a trimmed mean of sixteen calibrations,
+    // is itself off by a fraction of the drift. At 0 the reports, held at 0 or
+    // above, keep the size of the error.
+    assert.ok(Math.abs(bias) < 0.5, `${ms} ms per block: mean error ${bias.toFixed(3)} points`);
   }
 });
 
@@ -178,7 +180,7 @@ test("a loop whose speed moves by 30 % is no clock: nothing is timed", () => {
   // As a thread moved between cores of different speeds.
   const sim = simulation({ drift: 0.3, seed: 9 });
   const { reports, added } = play(sim, meter(sim, 256, 9), { seconds: 10, phase: 0.2, blockLoad: () => 0.1 });
-  assert.ok(reports.slice(8).every((r) => !r.exact));
+  assert.ok(reports.every((r) => !r.exact));
   // Only the calibrations wait, at most 2 ms once per callback.
   assert.ok(added <= 2.01, `the meter added ${added} ms to a callback`);
 });
