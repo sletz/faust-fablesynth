@@ -25,17 +25,20 @@
 //   may have made.
 // - The rate is the mean of the last sixteen calibrations (one a second once
 //   the loop is compiled) without the two largest and the two smallest, each
-//   made right after a block's compute, as the wait that it measures. On the
+//   made right after the compute of a random block, as the waits that it
+//   measures. On the
 //   audio thread of a Mac it moves by 5 % from one to the next (the steps of
 //   Date.now() are not evenly spaced either): the largest would shorten every
 //   wait, and read 1 to 2 % of load in a block that computes nothing; a
-//   preemption, which lowers one, is left out. Blocks are timed from the
-//   third calibration. A single timed block is then within about 0.05 ms.
-// - When the calibrations kept differ by more than 20 %, the loop is no clock:
+//   preemption, which lowers one, is left out. A single timed block is then
+//   within about 0.05 ms.
+// - When the calibrations kept differ by more than 12 %, the loop is no clock:
 //   a thread moved between cores of different speeds (it happened with the
 //   page in the background: 10 000 to 30 000 iterations a millisecond instead
-//   of a steady 39 000). The meter then times nothing, and calibrates at every
-//   report until they agree again.
+//   of a steady 39 000, and calibrations 16 % apart already read 0.25 ms for
+//   a block that computes nothing). The meter then times nothing, and
+//   calibrates at every report until they agree again. It times nothing
+//   either before eight calibrations (two seconds).
 // - It waits once per callback at most, only when the callback has 2 ms to
 //   spare by the last report, and not while voices are being added, whose
 //   cost is not known yet: a voice added drops the blocks timed before it, and
@@ -105,7 +108,8 @@ export class LoadMeter {
     this.segment = 0; // the part of the report whose block is to be timed
     this.target = this.pick(0); // the block to time, or the next one that can wait
     this.calibrateIn = 0; // reports until the next calibration
-    this.calibrateNow = false;
+    this.calibrateDue = false;
+    this.calibrateAt = 0; // its block in the report
     if (!this.fine) this.calibrate();
   }
 
@@ -130,13 +134,37 @@ export class LoadMeter {
       compute();
       this.stepsMs += this.fine() - t0;
       this.stepsFrames += frames;
-    } else if ((this.calibrateNow || (this.segment < this.timedPerReport && this.block >= this.target)) &&
-               this.canWait(voices)) {
+    } else if ((this.calibrateDue && this.block >= this.calibrateAt) ||
+               (this.segment < this.timedPerReport && this.block >= this.target)) {
+      this.waitOrCount(compute, frames, voices);
+    } else {
+      this.countSteps(compute, frames);
+    }
+    this.block += 1;
+    if (this.segment < this.timedPerReport && this.block >= (this.segment + 1) * this.segmentBlocks) {
+      this.segment += 1; // no room to wait in that part
+      this.target = this.pick(this.segment);
+    }
+    this.held = false;
+    if (voices > this.maxVoices) this.maxVoices = voices;
+    this.frames += frames;
+    if (this.frames < this.reportFrames) return false;
+    this.close();
+    return true;
+  }
+
+  // A block due for a calibration or for timing: done if the callback can
+  // afford the wait, else its steps are counted.
+  waitOrCount(compute, frames, voices) {
+    const calibrating = this.calibrateDue && this.block >= this.calibrateAt;
+    if (!this.canWait(voices, calibrating)) {
+      this.countSteps(compute, frames);
+    } else {
       this.cooldown = this.blocksPerCallback;
-      if (this.calibrateNow) {
+      if (calibrating) {
         this.countSteps(compute, frames);
         this.calibrate();
-        this.calibrateNow = false;
+        this.calibrateDue = false;
       } else {
         const ms = this.timeBlock(compute);
         // Kept slightly below 0: a short block's wait lasts almost 1 ms, and
@@ -152,20 +180,7 @@ export class LoadMeter {
         this.segment += 1;
         this.target = this.pick(this.segment);
       }
-    } else {
-      this.countSteps(compute, frames);
     }
-    this.block += 1;
-    if (this.segment < this.timedPerReport && this.block >= (this.segment + 1) * this.segmentBlocks) {
-      this.segment += 1; // no room to wait in that part
-      this.target = this.pick(this.segment);
-    }
-    this.held = false;
-    if (voices > this.maxVoices) this.maxVoices = voices;
-    this.frames += frames;
-    if (this.frames < this.reportFrames) return false;
-    this.close();
-    return true;
   }
 
   close() {
@@ -194,7 +209,8 @@ export class LoadMeter {
     this.block = this.segment = 0;
     this.target = this.pick(0);
     if (!this.fine && --this.calibrateIn <= 0) {
-      this.calibrateNow = true;
+      this.calibrateDue = true;
+      this.calibrateAt = Math.floor(this.random() * this.timedPerReport * this.segmentBlocks);
       // At every report while the loop is being compiled or unsteady, then
       // every second.
       this.calibrateIn = this.calibrations >= 8 && this.steady ? 4 : 1;
@@ -216,9 +232,9 @@ export class LoadMeter {
   // last report for each block of the callback, plus the two waits, within
   // 90 % of its period. Not right after a message, nor with more voices than
   // the last report saw.
-  canWait(voices) {
+  canWait(voices, calibrating) {
     if (this.held || this.cooldown > 0 || voices > this.voicesAtReport) return false;
-    if (!(this.calibrations >= 3 && this.steady) && !this.calibrateNow) return false;
+    if (!(this.calibrations >= 3 && this.steady) && !calibrating) return false;
     const blockMs = (this.gateLoad / 100) * this.blockMs;
     return this.blocksPerCallback * blockMs + 2.2 <= 0.9 * this.callbackMs;
   }
@@ -260,7 +276,9 @@ export class LoadMeter {
     let sum = 0;
     for (let i = drop; i < k - drop; i++) sum += a[i];
     this.rate = sum / (k - 2 * drop);
-    this.steady = a[k - 1 - drop] - a[drop] <= 0.2 * this.rate;
+    // Steady: from eight calibrations, the middle three quarters within 12 %.
+    const out = k >> 3;
+    this.steady = k >= 8 && a[k - 1 - out] - a[out] <= 0.12 * this.rate;
     this.maxSpin = 4 * this.rate;
   }
 
