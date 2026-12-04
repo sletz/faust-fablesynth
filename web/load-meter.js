@@ -31,6 +31,11 @@
 //   wait, and read 1 to 2 % of load in a block that computes nothing; a
 //   preemption, which lowers one, is left out. Blocks are timed from the
 //   third calibration. A single timed block is then within about 0.05 ms.
+// - When the calibrations kept differ by more than 20 %, the loop is no clock:
+//   a thread moved between cores of different speeds (it happened with the
+//   page in the background: 10 000 to 30 000 iterations a millisecond instead
+//   of a steady 39 000). The meter then times nothing, and calibrates at every
+//   report until they agree again.
 // - It waits once per callback at most, only when the callback has 2 ms to
 //   spare by the last report, and not while voices are being added, whose
 //   cost is not known yet: a voice added drops the blocks timed before it, and
@@ -72,6 +77,7 @@ export class LoadMeter {
     this.ratesNext = 0;
     this.sorted = new Float64Array(16);
     this.calibrations = 0;
+    this.steady = false; // the calibrations agree
     this.maxSpin = 1e8; // bound of wait(), should the clock stop
     this.tick = 0; // the clock's value that ended the last wait()
 
@@ -189,8 +195,9 @@ export class LoadMeter {
     this.target = this.pick(0);
     if (!this.fine && --this.calibrateIn <= 0) {
       this.calibrateNow = true;
-      // At every report while the loop is being compiled, then every second.
-      this.calibrateIn = this.calibrations >= 8 ? 4 : 1;
+      // At every report while the loop is being compiled or unsteady, then
+      // every second.
+      this.calibrateIn = this.calibrations >= 8 && this.steady ? 4 : 1;
     }
   }
 
@@ -211,7 +218,7 @@ export class LoadMeter {
   // the last report saw.
   canWait(voices) {
     if (this.held || this.cooldown > 0 || voices > this.voicesAtReport) return false;
-    if (this.calibrations < 3 && !this.calibrateNow) return false;
+    if (!(this.calibrations >= 3 && this.steady) && !this.calibrateNow) return false;
     const blockMs = (this.gateLoad / 100) * this.blockMs;
     return this.blocksPerCallback * blockMs + 2.2 <= 0.9 * this.callbackMs;
   }
@@ -253,6 +260,7 @@ export class LoadMeter {
     let sum = 0;
     for (let i = drop; i < k - drop; i++) sum += a[i];
     this.rate = sum / (k - 2 * drop);
+    this.steady = a[k - 1 - drop] - a[drop] <= 0.2 * this.rate;
     this.maxSpin = 4 * this.rate;
   }
 

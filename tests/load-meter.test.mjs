@@ -174,6 +174,15 @@ test("a loop whose speed moves by 5 % reads light loads without bias", () => {
   }
 });
 
+test("a loop whose speed moves by 30 % is no clock: nothing is timed", () => {
+  // As a thread moved between cores of different speeds.
+  const sim = simulation({ drift: 0.3, seed: 9 });
+  const { reports, added } = play(sim, meter(sim, 256, 9), { seconds: 10, phase: 0.2, blockLoad: () => 0.1 });
+  assert.ok(reports.slice(8).every((r) => !r.exact));
+  // Only the calibrations wait, at most 2 ms once per callback.
+  assert.ok(added <= 2.01, `the meter added ${added} ms to a callback`);
+});
+
 test("a fine clock times every block", () => {
   const sim = simulation();
   const m = new LoadMeter(sr, 256, { clock: sim.clock, fineClock: () => sim.t });
