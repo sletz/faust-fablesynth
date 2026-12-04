@@ -107,13 +107,17 @@ async function startAudio() {
       context.audioWorklet.addModule("fablesynth-processor.js")]);
     node = new AudioWorkletNode(context, "fablesynth", {
       numberOfInputs: 0, outputChannelCount: [2],
-      processorOptions: { voice, effect, controls: [...patch.values] },
+      // callbackFrames: what the audio callback renders at once, which tells the
+      // load meter how much time it may spend timing a block (load-meter.js).
+      processorOptions: { voice, effect, controls: [...patch.values],
+        callbackFrames: Math.round((context.baseLatency || 0) * context.sampleRate) },
     });
     node.port.onmessage = ({ data: m }) => {
       if (m.type === "error") status(`Engine error: ${m.message}`, true);
       if (m.type === "stats") {
         updateMeter(m.peak);
-        status(`${(context.sampleRate / 1000).toFixed(1)} kHz · ${m.active}/8 voices · load ${m.load.toFixed(1)} %`);
+        // ≈: no block could be timed exactly in that report (load-meter.js).
+        status(`${(context.sampleRate / 1000).toFixed(1)} kHz · ${m.active}/8 voices · load ${m.exact ? "" : "≈ "}${m.load.toFixed(1)} %`);
       }
     };
     node.connect(context.destination);

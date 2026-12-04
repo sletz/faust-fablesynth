@@ -52,6 +52,7 @@ make juce-snapshot # offscreen check of the plugin, editor PNGs in build/snapsho
 make juce-compare  # the plugin's engine (C++) against the web engine (WASM)
 make compare       # every factory preset, Faust against the original engine
 make fx-compare    # the effect chain alone, sample by sample against the original
+make web-test      # the page's load meter, in simulated time (Node)
 ```
 
 `compare`, `fx-compare` and `web-compare` run the original engine. Build it
@@ -191,6 +192,13 @@ original's wasm, built with emscripten, carries its own math library.
   - the programs and MIDI program changes;
   - the state round trip and the edited flag;
   - voice stealing, mono, the panic and the header buttons.
+- **Load meter of the page**, `make web-test`. In simulated time, with a
+  clock of 1 ms steps and audio callbacks at fixed points of the millisecond,
+  the meter reads loads from 0.75 % to 37.5 % within 1 % of their value, and
+  within 0.3 points when the speed of its counting loop moves by 5 %. It
+  never waits on a heavy load or on voices being added. In Chrome it agrees with the same
+  engine timed on the main thread: 2.5 % and 12.8 % for one note and eight
+  of INIT, and 6.1 % and 27.9 % for NEURO WOBBLE.
 
 ### Known differences with the original
 
@@ -231,6 +239,14 @@ wavetable in perspective, the filter response, the envelopes, the LFO shape)
 and the 16 routes of the matrix. Play it with the mouse, the computer
 keyboard (A W S E D F T G Y H U J K, Z/X for the octave) or Web MIDI. The
 patch and the preset are kept in the browser's storage.
+
+The status line shows the engine's load, its compute time over the audio time
+(`load-meter.js`). Chrome's AudioWorklet has no `performance.now()`, and its
+callbacks start at the same few points of each millisecond of `Date.now()`, so
+counting its steps can stay 6 points off. The meter times two blocks per
+report exactly instead: it waits for a step before the compute, then counts
+the iterations of that wait until the next step. A load marked ≈ is a report
+in which no block could be timed (a heavy load): its steps were counted.
 
 ## JUCE plugin
 

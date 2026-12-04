@@ -11,7 +11,7 @@ PORT ?= 8090
 # headers of the whole tree.
 FABLESYNTH_DIR ?=
 
-.PHONY: help check params tables fir render-ref compare fx-compare web-compare web web-serve pages juce-export juce juce-run juce-snapshot juce-compare cpp clean
+.PHONY: help check params tables fir render-ref compare fx-compare web-compare web-test web web-serve pages juce-export juce juce-run juce-snapshot juce-compare cpp clean
 
 help:
 	@printf '%s\n' \
@@ -25,6 +25,7 @@ help:
 	  '  make compare      Every factory preset, Faust against the original (build/compare.json)' \
 	  '  make fx-compare   The effect chain alone, sample by sample against the original' \
 	  '  make web-compare  The web engine (WASM in Node) against the original' \
+	  '  make web-test     The page'"'"'s load meter, in simulated time (Node)' \
 	  '  make web          Compile the WebAssembly modules with faust-rs' \
 	  '  make web-serve    Serve the web version at http://127.0.0.1:$(PORT)/web/' \
 	  '  make pages        Rebuild web/dsp and commit web/ to the gh-pages branch (then git push origin gh-pages)' \
@@ -78,6 +79,9 @@ fx-compare: build/render_ref
 
 web-compare: build/render_ref web
 	FAUSTPROBE="$(FAUSTPROBE)" $(PYTHON) scripts/web_compare.py --json build/web_compare.json
+
+web-test:
+	node --test tests/load-meter.test.mjs
 
 # The WebAssembly modules: the voice (polyphony is the page's, web/fablesynth-engine.js)
 # and the effect chain. faust-rs keys the metadata of an imported library by its
