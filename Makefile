@@ -11,18 +11,19 @@ PORT ?= 8090
 # headers of the whole tree.
 FABLESYNTH_DIR ?=
 
-.PHONY: help check check-extremes check-jumps check-reinit check-long check-robust params tables fir render-ref compare fx-compare web-compare web-test web web-serve pages juce-export juce juce-run juce-snapshot juce-compare cpp clean
+.PHONY: help check check-extremes check-jumps check-reinit check-long check-sr check-robust params tables fir render-ref compare fx-compare web-compare web-test web web-serve pages juce-export juce juce-run juce-snapshot juce-compare cpp clean
 
 help:
 	@printf '%s\n' \
 	  'FableSynth WT-1 — Faust port of georgi/fablesynth' \
 	  '' \
 	  '  make check        Compile dsp/ with faust-rs, run faustprobe on the voice' \
-	  '  make check-robust check-extremes, check-jumps, check-reinit and check-long (faustcheck, about 45 min)' \
+	  '  make check-robust check-extremes, check-jumps, check-reinit, check-long and check-sr (faustcheck, about an hour)' \
 	  '  make check-extremes  controls at their bounds, all and one by one, 44.1 and 192 kHz' \
 	  '  make check-jumps     controls jumping between their bounds (the voice'"'"'s all together)' \
 	  '  make check-reinit    a second init(), same rate and rate change: equal to a fresh instance' \
 	  '  make check-long      2 min at 192 kHz, -single against -double: subnormals, growth, drift' \
+	  '  make check-sr        the same sound at 44.1, 96 and 192 kHz: spectrum, level, onset, decay' \
 	  '  make params       Regenerate dsp/params.lib and presets/factory.json from reference/' \
 	  '  make tables       Regenerate dsp/tables.lib (the six factory wavetables, the sub square)' \
 	  '  make fir          Regenerate dsp/fxfir.lib (the half-band filters of the drive)' \
@@ -59,11 +60,11 @@ check:
 FAUSTCHECK ?= $(PYTHON) -m faustcheck
 FAUSTCHECK_ARGS ?= --faustprobe $(FAUSTPROBE)
 
-check-extremes check-jumps check-reinit check-long:
+check-extremes check-jumps check-reinit check-long check-sr:
 	mkdir -p test-results
 	$(FAUSTCHECK) $(@:check-%=%) faustcheck.json --json test-results/$(@:check-%=%).json $(FAUSTCHECK_ARGS)
 
-check-robust: check-extremes check-jumps check-reinit check-long
+check-robust: check-extremes check-jumps check-reinit check-long check-sr
 
 build/dump_params: tools/dump_params.cpp reference/fablesynth/dsp/Params.cpp reference/fablesynth/dsp/Presets.cpp
 	mkdir -p build
