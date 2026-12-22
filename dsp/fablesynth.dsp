@@ -60,6 +60,15 @@ CUT_TAU = 128.0 / (48000.0 * LN2);
 kPos = 1 - exp(-1 / (POS_TAU * SR));
 kCut = 1 - exp(-1 / (CUT_TAU * SR));
 slewK = 1 - exp(-1 / (0.0003 * SR));   // AMP_SLEW_SEC
+
+// flushState (Engine.cpp), its flushDenormal part (DriveOs.h): a state below
+// 1e-24 (-480 dB) is 0; the original also zeroes a non-finite state. It
+// flushes the DC blocker and the amp slew at the end of each block; without
+// it, once the voice is released, both decay into the subnormals and the DC
+// blocker stays at the smallest one, +-1.4e-45 in -single (its pole rounds it
+// back to itself), on every sample from then on. The port flushes at every
+// sample: the same values above 1e-24.
+flushState(x) = select2(abs(x) < 1e-24, x, 0);
 velK = 1 - exp(-1 / (0.004 * SR));     // VEL_SLEW_SEC
 onStep = 1 / max(1, 0.003 * SR);        // 3 ms SUB_ON / NOISE_ON ramp
 
@@ -383,7 +392,7 @@ with {
 
             // Envelopes: amp (env1, with its declick slew), mod env, mod env 2.
             amp = (trig, relE, envCoefs(1, ms), a1s, a1l, a1x, a1f) : envStep(1);
-            aSmN = aSm + ((amp : (!, _, !, !)) - aSm) * slewK;
+            aSmN = flushState(aSm + ((amp : (!, _, !, !)) - aSm) * slewK);
             env2 = (env2Used, trig, relE, envCoefs(2, ms), e2s, e2l, e2x, e2f) : ondemand(envStep(2));
             env3 = (env3Used, trig, relE, envCoefs(3, ms), e3s, e3l, e3x, e3f) : ondemand(envStep(3));
         };
@@ -848,7 +857,7 @@ with {
 // gain (slewed) x AMP route factor.
 
 dcR = pow(0.9998, 48000 / SR);
-dcBlock(x) = (\(yp).(x - x' * (1 - fresh) + dcR * yp * (1 - fresh))) ~ _;
+dcBlock(x) = (\(yp).(x - x' * (1 - fresh) + dcR * flushState(yp) * (1 - fresh))) ~ _;
 velSm = smoothSnap(velK, 0.25 + 0.75 * vel * vel);
 ampGain = ampSm * velSm * clip(0, 2, 1 + mAmp);
 
