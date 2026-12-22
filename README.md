@@ -36,7 +36,9 @@ effects, user wavetables and the AI agent are out of scope.
 - The Faust libraries, with `fastmath.lib`, which the page's effect uses.
 - `faust` itself, for its architecture files (the plugin).
 - `faustprobe` (built from faust-rs), for the comparisons.
-- Python 3 with numpy and scipy, for the comparisons.
+- Python 3 with numpy and scipy, for the comparisons;
+  [faustcheck](https://github.com/grame-cncm/faustcheck) 0.2 or later for
+  `make check-robust` (`python3 -m pip install faustcheck`).
 - Node.js, to run the web engine offline.
 - CMake, a C++17 compiler and JUCE 8, for the plugin. JUCE is downloaded when
   `JUCE_DIR` is not given. JUCE 7.0.9 no longer builds with the macOS 15+
@@ -53,6 +55,7 @@ make juce-compare  # the plugin's engine (C++) against the web engine (WASM)
 make compare       # every factory preset, Faust against the original engine
 make fx-compare    # the effect chain alone, sample by sample against the original
 make web-test      # the page's load meter, in simulated time (Node)
+make check-robust  # the port as a Faust program: extremes, jumps, reinit, long (faustcheck)
 ```
 
 `compare`, `fx-compare` and `web-compare` run the original engine. Build it
@@ -200,6 +203,27 @@ original's wasm, built with emscripten, carries its own math library.
   voices being added. In Chrome it agrees with the same
   engine timed on the main thread: 2.5 % and 12.8 % for one note and eight
   of INIT, and 6.1 % and 27.9 % for NEURO WOBBLE.
+
+- **As a Faust program**, `make check-robust`. The four suites of
+  [faustcheck](https://github.com/grame-cncm/faustcheck) render the voice
+  and the two effect chains (`faustcheck.json`) with their inputs at zero and
+  every button (the gate) pressed for the first half of each render, with
+  faust-rs's faustprobe:
+  - every control at its minimum and maximum, all together then one at a
+    time, at 44.1 and 192 kHz (2136 renders): the output stays finite and
+    within 100 times the default peak;
+  - the same controls jumping between their bounds during the render (242
+    renders): the 59 controls of each effect one at a time, the 413 of the
+    voice all together only, one at a time needing a compilation of a minute
+    each;
+  - a second `init()` at the same rate and after a rate change: equal to a
+    fresh instance;
+  - two minutes at 192 kHz in single and double precision.
+
+  Their first run, in December 2026, found that a released voice kept its
+  outputs at the smallest subnormal, ±1.4e-45, on more than half its
+  samples: the port lacked the original's `flushState` of the DC blocker and
+  the amp slew, which it now has. They take about 45 minutes.
 
 ### Known differences with the original
 

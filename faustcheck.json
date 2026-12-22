@@ -1,0 +1,22 @@
+{
+ "comment": "The FableSynth port checked as a Faust program by faustcheck (python -m faustcheck SUITE faustcheck.json): the voice alone, gate pressed for the first half of each render, and the effect chain as the plugin and the page compile it. faust-rs only: the voice uses ondemand. Its 413 controls jump together only: one at a time, at a compilation of a minute each, would take 13 hours",
+ "includes": ["dsp"],
+ "faustprobe": "rust",
+ "cases": [
+  {"dsp": "dsp/fablesynth.dsp", "name": "voice", "options": {"jumps": {"alone": false}}},
+  {"dsp": "dsp/effect.dsp", "name": "effect"},
+  {"dsp": "dsp/effect_web.dsp", "name": "effect_web"}
+ ],
+ "baselines": {
+  "extremes": "tests/extremes-baseline.json",
+  "jumps": "tests/jumps-baseline.json",
+  "reinit": "tests/reinit-baseline.json",
+  "long": "tests/long-baseline.json"
+ },
+ "options": {
+  "extremes": {"faust": "faust-rs"},
+  "jumps": {"faust": "faust-rs"},
+  "reinit": {"faust": "faust-rs"},
+  "long": {"faust": "faust-rs"}
+ }
+}

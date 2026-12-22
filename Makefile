@@ -11,13 +11,18 @@ PORT ?= 8090
 # headers of the whole tree.
 FABLESYNTH_DIR ?=
 
-.PHONY: help check params tables fir render-ref compare fx-compare web-compare web-test web web-serve pages juce-export juce juce-run juce-snapshot juce-compare cpp clean
+.PHONY: help check check-extremes check-jumps check-reinit check-long check-robust params tables fir render-ref compare fx-compare web-compare web-test web web-serve pages juce-export juce juce-run juce-snapshot juce-compare cpp clean
 
 help:
 	@printf '%s\n' \
 	  'FableSynth WT-1 — Faust port of georgi/fablesynth' \
 	  '' \
 	  '  make check        Compile dsp/ with faust-rs, run faustprobe on the voice' \
+	  '  make check-robust check-extremes, check-jumps, check-reinit and check-long (faustcheck, about 45 min)' \
+	  '  make check-extremes  controls at their bounds, all and one by one, 44.1 and 192 kHz' \
+	  '  make check-jumps     controls jumping between their bounds (the voice'"'"'s all together)' \
+	  '  make check-reinit    a second init(), same rate and rate change: equal to a fresh instance' \
+	  '  make check-long      2 min at 192 kHz, -single against -double: subnormals, growth, drift' \
 	  '  make params       Regenerate dsp/params.lib and presets/factory.json from reference/' \
 	  '  make tables       Regenerate dsp/tables.lib (the six factory wavetables, the sub square)' \
 	  '  make fir          Regenerate dsp/fxfir.lib (the half-band filters of the drive)' \
@@ -36,6 +41,7 @@ help:
 	  '  make clean        Remove build/, generated/ and test-results/' \
 	  '' \
 	  'Variables: FAUST=$(FAUST) FAUSTRS=$(FAUSTRS) FAUSTPROBE=$(FAUSTPROBE) PORT=$(PORT)' \
+	  '  FAUSTCHECK_ARGS (check-*: options of python -m faustcheck, as --faustprobe PATH)' \
 	  '  FABLESYNTH_DIR=$(FABLESYNTH_DIR) JUCE_DIR=$(JUCE_DIR)'
 
 # faust-rs only: the voice and the effect use ondemand, which the C++ Faust
@@ -45,6 +51,19 @@ check:
 	"$(FAUSTRS)" --timeout 0 dsp/effect.dsp -o /dev/null
 	"$(FAUSTRS)" --timeout 0 dsp/effect_web.dsp -o /dev/null
 	"$(FAUSTPROBE)" --double -I dsp -n 48000 --nvoices 1 --note 60:100@0..24000 --quiet --fail-above 4 dsp/fablesynth.dsp
+
+# The port checked as a Faust program by faustcheck (pip install faustcheck,
+# 0.2 or later): faustcheck.json lists the cases, tests/*-baseline.json the
+# accepted deviations with their reasons. faust-rs's faustprobe ($(FAUSTPROBE))
+# renders, faust-rs lists the controls: the voice uses ondemand.
+FAUSTCHECK ?= $(PYTHON) -m faustcheck
+FAUSTCHECK_ARGS ?= --faustprobe $(FAUSTPROBE)
+
+check-extremes check-jumps check-reinit check-long:
+	mkdir -p test-results
+	$(FAUSTCHECK) $(@:check-%=%) faustcheck.json --json test-results/$(@:check-%=%).json $(FAUSTCHECK_ARGS)
+
+check-robust: check-extremes check-jumps check-reinit check-long
 
 build/dump_params: tools/dump_params.cpp reference/fablesynth/dsp/Params.cpp reference/fablesynth/dsp/Presets.cpp
 	mkdir -p build
