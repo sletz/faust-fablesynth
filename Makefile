@@ -17,7 +17,7 @@ help:
 	@printf '%s\n' \
 	  'FableSynth WT-1 — Faust port of georgi/fablesynth' \
 	  '' \
-	  '  make check        Compile dsp/ with faust and faust-rs, run faustprobe on the voice' \
+	  '  make check        Compile dsp/ with faust-rs, run faustprobe on the voice' \
 	  '  make params       Regenerate dsp/params.lib and presets/factory.json from reference/' \
 	  '  make tables       Regenerate dsp/tables.lib (the six factory wavetables, the sub square)' \
 	  '  make fir          Regenerate dsp/fxfir.lib (the half-band filters of the drive)' \
@@ -38,12 +38,12 @@ help:
 	  'Variables: FAUST=$(FAUST) FAUSTRS=$(FAUSTRS) FAUSTPROBE=$(FAUSTPROBE) PORT=$(PORT)' \
 	  '  FABLESYNTH_DIR=$(FABLESYNTH_DIR) JUCE_DIR=$(JUCE_DIR)'
 
-# faust needs -t 0: the voice takes longer than its default 120 s timeout.
+# faust-rs only: the voice and the effect use ondemand, which the C++ Faust
+# compiler does not have; --timeout 0, the voice takes longer than the default.
 check:
-	"$(FAUST)" -t 0 dsp/fablesynth.dsp -o /dev/null
-	"$(FAUST)" -t 0 dsp/effect.dsp -o /dev/null
 	"$(FAUSTRS)" --timeout 0 dsp/fablesynth.dsp -o /dev/null
 	"$(FAUSTRS)" --timeout 0 dsp/effect.dsp -o /dev/null
+	"$(FAUSTRS)" --timeout 0 dsp/effect_web.dsp -o /dev/null
 	"$(FAUSTPROBE)" --double -I dsp -n 48000 --nvoices 1 --note 60:100@0..24000 --quiet --fail-above 4 dsp/fablesynth.dsp
 
 build/dump_params: tools/dump_params.cpp reference/fablesynth/dsp/Params.cpp reference/fablesynth/dsp/Presets.cpp
@@ -109,8 +109,8 @@ pages:
 
 cpp:
 	mkdir -p generated
-	"$(FAUST)" -t 0 -lang cpp dsp/fablesynth.dsp -o generated/fablesynth.cpp
-	"$(FAUST)" -t 0 -lang cpp dsp/effect.dsp -o generated/effect.cpp
+	"$(FAUSTRS)" --timeout 0 -lang cpp dsp/fablesynth.dsp -o generated/fablesynth.cpp
+	"$(FAUSTRS)" --timeout 0 -lang cpp dsp/effect.dsp -o generated/effect.cpp
 
 clean:
 	rm -rf build generated test-results juce/build

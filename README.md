@@ -34,7 +34,7 @@ effects, user wavetables and the AI agent are out of scope.
 - `faust-rs` 0.9.7 or later. The voice uses `ondemand` (see "Computing only
   what is heard"), which the C++ Faust compiler does not have.
 - The Faust libraries, with `fastmath.lib`, which the page's effect uses.
-- `faust` itself, for its architecture files and for `make check`.
+- `faust` itself, for its architecture files (the plugin).
 - `faustprobe` (built from faust-rs), for the comparisons.
 - Python 3 with numpy and scipy, for the comparisons.
 - Node.js, to run the web engine offline.
