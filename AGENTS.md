@@ -15,7 +15,7 @@ validation and its known differences with the original.
 
 ```bash
 make check        # compile dsp/ with faust-rs, run faustprobe on the voice
-make check-robust # faustcheck 0.3 (pip install faustcheck): extremes, jumps, reinit, long, sr (about an hour)
+make check-robust # faustcheck 0.4 (pip install faustcheck): extremes, jumps, reinit, long, sr, precision (about 1 h 15)
 make compare      # every factory preset, Faust against the original engine (needs make render-ref FABLESYNTH_DIR=...)
 make fx-compare   # the effect chain alone, sample by sample against the original
 make web-compare  # the web engine (WASM in Node) against the original
@@ -48,7 +48,7 @@ faust-rs `-json`), two with `faust-rs -lang cpp`. `build/`, `generated/`,
 4. **Check it as a Faust program too**: `make check-robust` (faustcheck:
    controls at their bounds and jumping between them, a second `init()`,
    two minutes at 192 kHz in single and double, the same sound at 44.1, 96
-   and 192 kHz) runs on a change of `dsp/`. Its baselines (`tests/*-baseline.json`) accept a deviation only
+   and 192 kHz, single against double from 44.1 to 192 kHz) runs on a change of `dsp/`. Its baselines (`tests/*-baseline.json`) accept a deviation only
    with its reason, written by hand; never add or loosen an entry to
    silence a failure you caused, and remove an entry a fix makes
    unnecessary.
